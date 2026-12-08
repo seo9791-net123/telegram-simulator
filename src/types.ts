@@ -1,0 +1,136 @@
+export type SenderType = "me" | "other";
+export type ReadStatus = "none" | "sent" | "read";
+export type AgeGroup = "10대" | "20대" | "30대" | "40대" | "50대 이상";
+
+export interface ChatMessage {
+  id: string;
+  sender: SenderType;
+  type: "text" | "image";
+  text: string;
+  imageUrl?: string;
+  time: string;
+  readStatus: ReadStatus;
+}
+
+export interface ChatConfig {
+  myName: string;
+  otherName: string;
+  otherStatus: string;
+  statusBarTime: string;
+  batteryLevel: number;
+  avatarUrl: string;
+  customBackgroundUrl: string | null;
+  ageGroup: AgeGroup;
+  topic: string;
+  tone: string;
+}
+
+export const DEFAULT_AVATAR_KIM =
+  "/src/assets/images/avatar_kim_manager_1796720796812.jpg";
+export const DEFAULT_AVATAR_CASUAL =
+  "/src/assets/images/avatar_default_contact_1796720796652.jpg";
+
+export const DEFAULT_CONFIG: ChatConfig = {
+  myName: "나",
+  otherName: "🟢 김부장·12/8 57팀 예약중 💠",
+  otherStatus: "방금까지 접속함",
+  statusBarTime: "15:36",
+  batteryLevel: 73,
+  avatarUrl: DEFAULT_AVATAR_KIM,
+  customBackgroundUrl: null,
+  ageGroup: "40대",
+  topic: "12/8 57팀 단체 예약 일정 및 인원 최종 확인",
+  tone: "비즈니스",
+};
+
+export const DEFAULT_MESSAGES: ChatMessage[] = [
+  {
+    id: "m-1",
+    sender: "other",
+    type: "text",
+    text: "안녕하십니까~ 12월 8일 57팀 예약 건으로 연락드렸습니다.",
+    time: "11:18",
+    readStatus: "none",
+  },
+  {
+    id: "m-2",
+    sender: "other",
+    type: "text",
+    text: "혹시 오전 1부 마지막 티오프 시간대 여유가 아직 남아있는지 확인 가능할까요?",
+    time: "11:18",
+    readStatus: "none",
+  },
+  {
+    id: "m-3",
+    sender: "me",
+    type: "text",
+    text: "안녕하세요 부장님! 방금 전산 확인해 보니 1부 끝타임 3팀 정도 추가 배정 가능할 것 같습니다.",
+    time: "11:20",
+    readStatus: "read",
+  },
+  {
+    id: "m-4",
+    sender: "me",
+    type: "text",
+    text: "현재 확보된 54팀 외에 나머지 3팀 성함만 보내주시면 바로 묶어서 확정 처리해 드릴게요!",
+    time: "11:20",
+    readStatus: "read",
+  },
+  {
+    id: "m-5",
+    sender: "other",
+    type: "text",
+    text: "아 다행이네요 ㅎㅎ 감사합니다",
+    time: "11:23",
+    readStatus: "none",
+  },
+  {
+    id: "m-6",
+    sender: "other",
+    type: "text",
+    text: "잠시만요 총무님한테 명단 다시 받아서 바로 넘겨드리겠습니다. 식사 테이블도 별도 룸으로 세팅 가능할까요?",
+    time: "11:24",
+    readStatus: "none",
+  },
+  {
+    id: "m-7",
+    sender: "me",
+    type: "text",
+    text: "네네 가능하십니다. 클럽하우스 연회장 2층 대연회실로 57팀 전원 배정 완료해 두었습니다.",
+    time: "11:26",
+    readStatus: "read",
+  },
+  {
+    id: "m-8",
+    sender: "other",
+    type: "text",
+    text: "일 처리가 정말 빠르시네요 👍 명단 정리되는 대로 10분 내로 다시 톡 드리겠습니다.",
+    time: "11:28",
+    readStatus: "none",
+  },
+];
+
+export const TOPIC_PRESETS = [
+  "식당 예약 문의 및 취소",
+  "중고거래 네고",
+  "연인 간의 사소한 다툼",
+  "직장 상사와의 업무 보고",
+  "12/8 57팀 단체 예약 일정 및 인원 최종 확인",
+];
+
+export const AGE_GROUPS: AgeGroup[] = [
+  "10대",
+  "20대",
+  "30대",
+  "40대",
+  "50대 이상",
+];
+
+export const TONE_OPTIONS = [
+  "비즈니스",
+  "정중함",
+  "친근함",
+  "다급함",
+  "무뚝뚝함",
+  "유머러스",
+];

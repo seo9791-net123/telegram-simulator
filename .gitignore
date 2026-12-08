@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+build/
+dist/
+
+# Coverage & Logs
+coverage/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment secrets (keep .env.example committed)
+.env
+.env.local
+.env.*.local
+.env*
+!.env.example
+
+# Platform cache & local deploy artifacts
+.vercel/
+.firebase/
+firebase-debug.log
+firestore-debug.log

@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    font-family:
+      "Plus Jakarta Sans",
+      "Noto Sans KR",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Apple SD Gothic Neo",
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: #f4f6f8;
+    color: #0f172a;
+  }
+}
+
+.telegram-ios-font {
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    "SF Pro Display",
+    "Apple SD Gothic Neo",
+    "Noto Sans KR",
+    sans-serif;
+}
+
+/* Hide scrollbars cleanly inside the phone mockup viewport */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
