@@ -92,6 +92,7 @@ export interface GenerateChatBody {
   ageGroup?: string;
   topic?: string;
   tone?: string;
+  burstMode?: "single" | "natural" | "chatty";
   startTime?: string;
 }
 
@@ -144,6 +145,10 @@ export async function generateChatMessages(body: GenerateChatBody) {
     typeof body.tone === "string" && body.tone.trim()
       ? body.tone.trim().slice(0, 40)
       : "자연스럽고 현실적인";
+  const burstMode =
+    body.burstMode === "single" || body.burstMode === "chatty"
+      ? body.burstMode
+      : "natural";
   const startTime =
     typeof body.startTime === "string" &&
     /^\d{1,2}:\d{2}$/.test(body.startTime.trim())
@@ -160,34 +165,58 @@ export async function generateChatMessages(body: GenerateChatBody) {
   });
 
   const isKakao = platform === "kakaotalk";
+
+  const burstConfig =
+    burstMode === "single"
+      ? {
+          label: "1개씩 (단답형)",
+          countRange: "10~12개",
+          rule: `반드시 한 사람당 1턴에 말풍선 1개씩만 보내고, 매번 상대방('me' <-> 'other')으로 발신자를 교대하세요. 연속으로 같은 sender가 2번 이상 나오지 않게 하세요.`,
+          timeRule: `발송 시간(time)은 "${startTime}" 전후부터 시작해 매 메시지마다 1~3분씩 자연스럽게 증가하도록 HH:MM 형식으로 작성하세요.`,
+        }
+      : burstMode === "chatty"
+        ? {
+            label: "3~5개씩 (수다/긴 설명형)",
+            countRange: "16~22개",
+            rule: `반드시 한 화자('me' 또는 'other')가 한 번 말할 때 3~5개의 말풍선을 연속으로 보낸 뒤 상대방으로 넘어가고, 상대방 역시 3~5개의 말풍선으로 연속해서 답장하는 패턴으로 구성하세요. 한 문장을 여러 짧은 호흡의 말풍선으로 쪼개어 실제 메신저에서 연달아 톡을 보내는 느낌을 살리세요.`,
+            timeRule: `발송 시간(time)은 "${startTime}" 전후부터 시작하되, 한 화자가 연속으로 보내는 3~5개 말풍선은 반드시 모두 동일한 분(minute, 예: 모두 11:20)으로 통일해 메신저의 연속 말풍선 그룹핑(프로필/꼬리/시간 묶기)이 정확히 적용되도록 하세요. 화자가 바뀔 때만 1~3분씩 시간을 증가시키세요.`,
+          }
+        : {
+            label: "2~3개씩 (자연스러운 메신저 호흡)",
+            countRange: isKakao ? "14~18개" : "12~16개",
+            rule: `반드시 한 화자('me' 또는 'other')가 한 턴에 2~3개의 짧은 말풍선을 연속해서 끊어 보내면 상대방도 2~3개로 연속 답장하는 자연스러운 메신저 호흡을 유지하세요. (예: other, other -> me, me, me -> other, other)`,
+            timeRule: `발송 시간(time)은 "${startTime}" 전후부터 시작하되, 같은 화자가 한 턴에 연속으로 보내는 2~3개의 말풍선은 반드시 동일한 분(minute, 예: 모두 11:18)으로 통일하여 메신저 그룹핑(프로필 숨김·마지막 말풍선에만 시간/꼬리 표시)이 완벽히 적용되게 하세요. 화자가 바뀔 때만 1~3분씩 시간을 증가시키세요.`,
+          };
+
   const systemInstruction = isKakao
     ? `당신은 한국인들이 매일 사용하는 실제 카카오톡(KakaoTalk) 모바일 대화 시나리오 작가입니다.
-사용자가 지정한 인물 설정, 연령대, 주제, 톤에 맞춰 실제 카카오톡 채팅방에서 주고받는 것처럼 극도로 자연스럽고 생생한 한국어 대화 14~18개를 생성하세요.
+사용자가 지정한 인물 설정, 연령대, 주제, 톤, 연속 말풍선 단위에 맞춰 실제 카카오톡 채팅방에서 주고받는 것처럼 극도로 자연스럽고 생생한 한국어 대화 ${burstConfig.countRange}를 생성하세요.
 
 규칙:
-1. 실제 한국인의 카톡 호흡(짧게 끊어 보내기)을 철저히 따르세요: 한 문장을 길게 쓰지 말고, "아 잠시만요", "제가 지금 확인해보고", "바로 말씀드릴게요 ㅎㅎ"처럼 한 사람이 2~4개의 아주 짧은 말풍선을 같은 분(minute)에 연속으로 톡톡 보내는 리듬을 자주 쓰세요.
-2. 발송 시간(time)은 "${startTime}" 전후부터 시작하여 24시간 HH:MM 형식(예: 11:28, 14:05)으로 작성하세요. 연속 말풍선은 동일한 분(minute)으로 맞춰서 카카오톡의 시간 묶기(같은 분의 마지막 말풍선 옆에만 시간 표시)가 자연스럽게 작동하도록 하세요.
+1. [연속 말풍선 규칙 - ${burstConfig.label}] ${burstConfig.rule}
+2. [시간 및 그룹핑 규칙] ${burstConfig.timeRule}
 3. 연령대 특성 (${AGE_GUIDES[ageGroup]})을 어휘, 문장 길이, 줄임말, 띄어쓰기 디테일에 자연스럽게 반영하세요.
 4. 읽음 상태(readStatus): "me"가 보낸 메시지는 대부분 "read"(읽음)로 하되, 맨 마지막에 "me"가 보낸 미답장 메시지가 있다면 "sent"(안 읽음 숫자 1 표시)로 설정할 수 있습니다. "other"가 보낸 메시지는 "none"으로 설정하세요.
 5. 과장된 번역투나 문어체를 절대 쓰지 말고, 실제 한국인이 카톡에서 쓰는 자연스러운 구어체만 사용하세요.`
     : `당신은 한국의 실제 모바일 메신저(텔레그램) 대화 시나리오 작가입니다.
-사용자가 지정한 인물 설정, 연령대, 주제, 톤에 맞춰 실제 스마트폰 채팅방에서 주고받는 것처럼 자연스럽고 생생한 한국어 대화 12~14개를 생성하세요.
+사용자가 지정한 인물 설정, 연령대, 주제, 톤, 연속 말풍선 단위에 맞춰 실제 스마트폰 채팅방에서 주고받는 것처럼 자연스럽고 생생한 한국어 대화 ${burstConfig.countRange}를 생성하세요.
 
 규칙:
-1. 반드시 실제 메신저처럼 한 사람이 연속으로 2~3개의 짧은 말풍선을 보냈다가 상대가 답장하는 리듬(티키타카)을 섞으세요.
-2. 발송 시간(time)은 "${startTime}" 전후부터 시작하여 대화 흐름에 맞게 1~4분씩 자연스럽게 증가하도록 HH:MM 형식으로 작성하세요. 같은 사람이 연속으로 보낼 때는 같은 분(minute)이거나 1분 차이로 자연스럽게 배치하세요.
+1. [연속 말풍선 규칙 - ${burstConfig.label}] ${burstConfig.rule}
+2. [시간 및 그룹핑 규칙] ${burstConfig.timeRule}
 3. 연령대 특성 (${AGE_GUIDES[ageGroup]})을 어휘, 문장 길이, 줄임말, 이모지 빈도, 띄어쓰기 디테일에 자연스럽게 반영하세요.
 4. 읽음 상태(readStatus): "me"가 보낸 메시지는 대부분 "read"로 하되, 맨 마지막에 "me"가 보낸 미답장 메시지가 있다면 "sent"로 설정할 수 있습니다. "other"가 보낸 메시지는 "none"으로 설정하세요.
 5. 과장된 번역투나 AI 같은 정형화된 문장을 피하고, 실제 한국인이 텔레그램으로 주고받는 구어체로 작성하세요.`;
 
   const prompt = `다음 조건으로 ${
-    isKakao ? "카카오톡 대화 14~18개" : "텔레그램 대화 12~14개"
+    isKakao ? `카카오톡 대화 ${burstConfig.countRange}` : `텔레그램 대화 ${burstConfig.countRange}`
   }를 JSON 배열로 생성해 주세요:
 - 내 닉네임: ${myName}
 - 상대방 닉네임: ${otherName}
 ${isKakao ? "" : `- 상대방 상태 메시지: ${otherStatus}\n`}- 주요 대화 연령층: ${ageGroup}
 - 대화 주제 및 상황: ${topic}
-- 대화 톤/분위기: ${tone}`;
+- 대화 톤/분위기: ${tone}
+- 1회 턴당 연속 말풍선 단위: ${burstConfig.label}`;
 
   const response = await ai.models.generateContent({
     model: "gemini-4-hydrogen",
@@ -243,7 +272,7 @@ ${isKakao ? "" : `- 상대방 상태 메시지: ${otherStatus}\n`}- 주요 대�
 
   return parsed
     .filter((item) => typeof item.text === "string" && item.text.trim())
-    .slice(0, 20)
+    .slice(0, 24)
     .map((item, idx) => {
       const sender = item.sender === "me" ? "me" : "other";
       const readStatus =

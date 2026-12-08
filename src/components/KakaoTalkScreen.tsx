@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   Search,
@@ -36,6 +36,7 @@ interface KakaoTalkScreenProps {
   onReorderMessages: (fromIndex: number, toIndex: number) => void;
   onQuickSendMessage: (text: string, sender?: SenderType) => void;
   onQuickImageAttach?: (file: File) => void;
+  scrollResetTrigger?: number;
   screenRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -55,6 +56,7 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
   onReorderMessages,
   onQuickSendMessage,
   onQuickImageAttach,
+  scrollResetTrigger = 0,
   screenRef,
 }) => {
   const [draftText, setDraftText] = useState("");
@@ -64,6 +66,16 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!scrollResetTrigger) return;
+    setInlineEditingId(null);
+    const raf = requestAnimationFrame(() => {
+      mainScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [scrollResetTrigger]);
 
   const batteryClamped = Math.max(
     1,
@@ -266,6 +278,7 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
 
       {/* Scrollable KakaoTalk Message Feed */}
       <main
+        ref={mainScrollRef}
         className="no-scrollbar relative z-10 h-full overflow-y-auto px-[12px] pt-[100px] pb-[78px]"
         onClick={() => {
           if (showAdminUi) {
@@ -312,10 +325,14 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
           {messages.map((msg, idx) => {
             const prev = idx > 0 ? messages[idx - 1] : null;
             const next = idx < messages.length - 1 ? messages[idx + 1] : null;
-            const isSameAsPrev = prev?.sender === msg.sender;
+            const formattedTime = formatKakaoTime(msg.time);
+            const isSameAsPrev = Boolean(
+              prev &&
+                prev.sender === msg.sender &&
+                formatKakaoTime(prev.time) === formattedTime,
+            );
             const isFirstInGroup = !isSameAsPrev;
             const isMe = msg.sender === "me";
-            const formattedTime = formatKakaoTime(msg.time);
             const hideTimeSameMinute = Boolean(
               next &&
                 next.sender === msg.sender &&

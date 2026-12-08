@@ -49,6 +49,7 @@ export default function App() {
   // PNG capture state
   const [isCapturing, setIsCapturing] = useState(false);
   const [captureNotice, setCaptureNotice] = useState<string | null>(null);
+  const [scrollResetTrigger, setScrollResetTrigger] = useState(0);
 
   const screenRef = useRef<HTMLDivElement | null>(null);
   const isAdmin = Boolean(adminToken);
@@ -274,6 +275,7 @@ export default function App() {
           ageGroup: config.ageGroup,
           topic: config.topic,
           tone: config.tone,
+          burstMode: config.burstMode || "natural",
           startTime: "11:15",
         }),
       });
@@ -289,6 +291,9 @@ export default function App() {
       }
       setMessages(data.messages);
       setSelectedMessageId(null);
+      setIsPanelOpen(false);
+      setScrollResetTrigger((prev) => prev + 1);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setGenerateError("네트워크 오류로 대화 생성에 실패했습니다.");
     } finally {
@@ -502,6 +507,7 @@ export default function App() {
                   onReorderMessages={handleReorderMessages}
                   onQuickSendMessage={handleQuickSendMessage}
                   onQuickImageAttach={handleQuickImageAttach}
+                  scrollResetTrigger={scrollResetTrigger}
                   screenRef={screenRef}
                 />
               ) : (
@@ -519,6 +525,7 @@ export default function App() {
                   onReorderMessages={handleReorderMessages}
                   onQuickSendMessage={handleQuickSendMessage}
                   onQuickImageAttach={handleQuickImageAttach}
+                  scrollResetTrigger={scrollResetTrigger}
                   screenRef={screenRef}
                 />
               )}

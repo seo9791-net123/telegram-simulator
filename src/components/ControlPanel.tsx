@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type {
   AgeGroup,
+  BurstMode,
   ChatConfig,
   ChatMessage,
   ReadStatus,
@@ -25,6 +26,7 @@ import type {
 } from "../types";
 import {
   AGE_GROUPS,
+  BURST_MODE_OPTIONS,
   DEFAULT_AVATAR_CASUAL,
   DEFAULT_AVATAR_KIM,
   TONE_OPTIONS,
@@ -415,6 +417,52 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Burst Mode Selector: Consecutive bubbles per turn */}
+          <div>
+            <label className="mb-1.5 block text-[12px] font-medium text-slate-600">
+              1회 턴당 연속 말풍선 수
+            </label>
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1">
+              {BURST_MODE_OPTIONS.map((opt) => {
+                const active = (config.burstMode || "natural") === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() =>
+                      onChangeConfig({ burstMode: opt.value as BurstMode })
+                    }
+                    className={`flex flex-col items-center justify-center rounded-lg px-2 py-1.5 text-center transition-all ${
+                      active
+                        ? "bg-white text-[#007AFF] shadow-xs ring-1 ring-[#007AFF]/20"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <span className="text-[12.5px] font-semibold leading-tight">
+                      {opt.title}
+                    </span>
+                    <span
+                      className={`mt-0.5 text-[10.5px] leading-tight ${
+                        active ? "text-[#007AFF]/80" : "text-slate-400"
+                      }`}
+                    >
+                      {opt.subtitle}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[11px] leading-snug text-slate-500">
+              {
+                (
+                  BURST_MODE_OPTIONS.find(
+                    (opt) => opt.value === (config.burstMode || "natural"),
+                  ) ?? BURST_MODE_OPTIONS[1]
+                ).description
+              }
+            </p>
           </div>
 
           {generateError && (

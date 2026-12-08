@@ -2,6 +2,7 @@ export type ChatPlatform = "telegram" | "kakaotalk";
 export type SenderType = "me" | "other";
 export type ReadStatus = "none" | "sent" | "read";
 export type AgeGroup = "10대" | "20대" | "30대" | "40대" | "50대 이상";
+export type BurstMode = "single" | "natural" | "chatty";
 
 export interface ChatMessage {
   id: string;
@@ -28,6 +29,7 @@ export interface ChatConfig {
   ageGroup: AgeGroup;
   topic: string;
   tone: string;
+  burstMode?: BurstMode;
 }
 
 export const DEFAULT_AVATAR_KIM =
@@ -50,6 +52,7 @@ export const DEFAULT_CONFIG: ChatConfig = {
   ageGroup: "40대",
   topic: "12/8 57팀 단체 예약 일정 및 인원 최종 확인",
   tone: "비즈니스",
+  burstMode: "natural",
 };
 
 export function formatKakaoTime(rawTime: string): string {
@@ -178,4 +181,30 @@ export const TONE_OPTIONS = [
   "다급함",
   "무뚝뚝함",
   "유머러스",
+];
+
+export const BURST_MODE_OPTIONS: Array<{
+  value: BurstMode;
+  title: string;
+  subtitle: string;
+  description: string;
+}> = [
+  {
+    value: "single",
+    title: "1개씩",
+    subtitle: "단답형",
+    description: "한 사람이 말풍선 1개 보내고 상대가 1개 답장하는 간결한 호흡",
+  },
+  {
+    value: "natural",
+    title: "2~3개씩",
+    subtitle: "자연스러운 호흡",
+    description: "한 사람이 짧은 말풍선 2~3개로 끊어 보내고 답장하는 기본 호흡",
+  },
+  {
+    value: "chatty",
+    title: "3~5개씩",
+    subtitle: "수다/설명형",
+    description: "한 사람이 3~5개 말풍선으로 연속해서 길게 이어가는 호흡",
+  },
 ];

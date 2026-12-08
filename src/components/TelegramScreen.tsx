@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   Send,
@@ -27,6 +27,7 @@ interface TelegramScreenProps {
   onReorderMessages: (fromIndex: number, toIndex: number) => void;
   onQuickSendMessage: (text: string, sender?: SenderType) => void;
   onQuickImageAttach?: (file: File) => void;
+  scrollResetTrigger?: number;
   screenRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -204,6 +205,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
   onReorderMessages,
   onQuickSendMessage,
   onQuickImageAttach,
+  scrollResetTrigger = 0,
   screenRef,
 }) => {
   const [draftText, setDraftText] = useState("");
@@ -215,6 +217,19 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!scrollResetTrigger) return;
+    setInlineEditingId(null);
+    const raf = requestAnimationFrame(() => {
+      const el = mainScrollRef.current;
+      if (!el) return;
+      el.scrollTo({ top: 0, behavior: "smooth" });
+      const distanceFromBottom = el.scrollHeight - el.clientHeight;
+      setShowScrollBottom(distanceFromBottom > 64);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [scrollResetTrigger]);
 
   const batteryClamped = Math.max(1, Math.min(100, Math.round(config.batteryLevel || 73)));
 
