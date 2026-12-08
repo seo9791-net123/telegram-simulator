@@ -85,6 +85,7 @@ export function verifySessionToken(
 }
 
 export interface GenerateChatBody {
+  platform?: "telegram" | "kakaotalk";
   myName?: string;
   otherName?: string;
   otherStatus?: string;
@@ -108,9 +109,7 @@ const AGE_GUIDES: Record<string, string> = {
 };
 
 export async function generateChatMessages(body: GenerateChatBody) {
-  const apiKey =
-    process.env.GEMINI_API_KEY?.trim() ||
-    process.env.VITE_GEMINI_API_KEY?.trim();
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
     const err = new Error(
@@ -120,6 +119,7 @@ export async function generateChatMessages(body: GenerateChatBody) {
     throw err;
   }
 
+  const platform = body.platform === "kakaotalk" ? "kakaotalk" : "telegram";
   const myName =
     typeof body.myName === "string" && body.myName.trim()
       ? body.myName.trim().slice(0, 60)
@@ -159,7 +159,18 @@ export async function generateChatMessages(body: GenerateChatBody) {
     },
   });
 
-  const systemInstruction = `당신은 한국의 실제 모바일 메신저(텔레그램) 대화 시나리오 작가입니다.
+  const isKakao = platform === "kakaotalk";
+  const systemInstruction = isKakao
+    ? `당신은 한국인들이 매일 사용하는 실제 카카오톡(KakaoTalk) 모바일 대화 시나리오 작가입니다.
+사용자가 지정한 인물 설정, 연령대, 주제, 톤에 맞춰 실제 카카오톡 채팅방에서 주고받는 것처럼 극도로 자연스럽고 생생한 한국어 대화 14~18개를 생성하세요.
+
+규칙:
+1. 실제 한국인의 카톡 호흡(짧게 끊어 보내기)을 철저히 따르세요: 한 문장을 길게 쓰지 말고, "아 잠시만요", "제가 지금 확인해보고", "바로 말씀드릴게요 ㅎㅎ"처럼 한 사람이 2~4개의 아주 짧은 말풍선을 같은 분(minute)에 연속으로 톡톡 보내는 리듬을 자주 쓰세요.
+2. 발송 시간(time)은 "${startTime}" 전후부터 시작하여 24시간 HH:MM 형식(예: 11:28, 14:05)으로 작성하세요. 연속 말풍선은 동일한 분(minute)으로 맞춰서 카카오톡의 시간 묶기(같은 분의 마지막 말풍선 옆에만 시간 표시)가 자연스럽게 작동하도록 하세요.
+3. 연령대 특성 (${AGE_GUIDES[ageGroup]})을 어휘, 문장 길이, 줄임말, 띄어쓰기 디테일에 자연스럽게 반영하세요.
+4. 읽음 상태(readStatus): "me"가 보낸 메시지는 대부분 "read"(읽음)로 하되, 맨 마지막에 "me"가 보낸 미답장 메시지가 있다면 "sent"(안 읽음 숫자 1 표시)로 설정할 수 있습니다. "other"가 보낸 메시지는 "none"으로 설정하세요.
+5. 과장된 번역투나 문어체를 절대 쓰지 말고, 실제 한국인이 카톡에서 쓰는 자연스러운 구어체만 사용하세요.`
+    : `당신은 한국의 실제 모바일 메신저(텔레그램) 대화 시나리오 작가입니다.
 사용자가 지정한 인물 설정, 연령대, 주제, 톤에 맞춰 실제 스마트폰 채팅방에서 주고받는 것처럼 자연스럽고 생생한 한국어 대화 12~14개를 생성하세요.
 
 규칙:
@@ -169,11 +180,12 @@ export async function generateChatMessages(body: GenerateChatBody) {
 4. 읽음 상태(readStatus): "me"가 보낸 메시지는 대부분 "read"로 하되, 맨 마지막에 "me"가 보낸 미답장 메시지가 있다면 "sent"로 설정할 수 있습니다. "other"가 보낸 메시지는 "none"으로 설정하세요.
 5. 과장된 번역투나 AI 같은 정형화된 문장을 피하고, 실제 한국인이 텔레그램으로 주고받는 구어체로 작성하세요.`;
 
-  const prompt = `다음 조건으로 텔레그램 대화 12~14개를 JSON 배열로 생성해 주세요:
+  const prompt = `다음 조건으로 ${
+    isKakao ? "카카오톡 대화 14~18개" : "텔레그램 대화 12~14개"
+  }를 JSON 배열로 생성해 주세요:
 - 내 닉네임: ${myName}
 - 상대방 닉네임: ${otherName}
-- 상대방 상태 메시지: ${otherStatus}
-- 주요 대화 연령층: ${ageGroup}
+${isKakao ? "" : `- 상대방 상태 메시지: ${otherStatus}\n`}- 주요 대화 연령층: ${ageGroup}
 - 대화 주제 및 상황: ${topic}
 - 대화 톤/분위기: ${tone}`;
 

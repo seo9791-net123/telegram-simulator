@@ -30,7 +30,6 @@ import {
   TONE_OPTIONS,
   TOPIC_PRESETS,
 } from "../types";
-import { isFirebaseConfigured } from "../lib/firebase";
 import { uploadSimulatorImage } from "../lib/storageService";
 
 interface ControlPanelProps {
@@ -102,12 +101,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
   const handleUploadImage = async (
     file: File,
-    folder: "avatars" | "backgrounds" | "messages",
     cb: (url: string) => void,
   ) => {
     setIsUploadingImage(true);
     try {
-      const { url } = await uploadSimulatorImage(file, folder);
+      const { url } = await uploadSimulatorImage(file);
       cb(url);
     } finally {
       setIsUploadingImage(false);
@@ -135,7 +133,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   };
 
   return (
-    <aside className="flex h-full w-full max-w-[410px] flex-col border-r border-slate-200 bg-white text-slate-900">
+    <aside className="flex h-full w-full flex-col border-r border-slate-200 bg-white text-slate-900 sm:max-w-[410px]">
       {/* Panel Header */}
       <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
         <div className="flex items-center gap-2.5">
@@ -156,8 +154,41 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
       {/* Scrollable Body */}
       <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+        {/* Top Messenger Platform Selector */}
+        <section className="space-y-2">
+          <div className="text-[12px] font-semibold text-slate-700">
+            메신저 플랫폼 선택
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => onChangeConfig({ platform: "telegram" })}
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold whitespace-nowrap transition-all ${
+                (config.platform || "telegram") === "telegram"
+                  ? "bg-[#007AFF] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <span aria-hidden="true">✈️</span>
+              <span>텔레그램</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeConfig({ platform: "kakaotalk" })}
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold whitespace-nowrap transition-all ${
+                config.platform === "kakaotalk"
+                  ? "bg-[#FEE500] text-[#111111] shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <span aria-hidden="true">💬</span>
+              <span>카카오톡</span>
+            </button>
+          </div>
+        </section>
+
         {/* Top Action Strip: PNG Capture & Reset */}
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4">
           <button
             type="button"
             disabled={isCapturing}
@@ -202,33 +233,69 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               />
             </div>
 
+            {config.platform === "kakaotalk" ? (
+              <div>
+                <label className="mb-1 block text-[12px] font-medium text-slate-600">
+                  헤더 안 읽은 수 (선택)
+                </label>
+                <input
+                  type="text"
+                  value={config.kakaoUnreadCount || ""}
+                  onChange={(e) =>
+                    onChangeConfig({ kakaoUnreadCount: e.target.value })
+                  }
+                  placeholder="예: 3 (비우면 숨김)"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:bg-white focus:outline-none"
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="mb-1 block text-[12px] font-medium text-slate-600">
+                  상대방 상태 메시지
+                </label>
+                <input
+                  type="text"
+                  value={config.otherStatus}
+                  onChange={(e) =>
+                    onChangeConfig({ otherStatus: e.target.value })
+                  }
+                  placeholder="온라인"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] text-slate-900 focus:border-[#007AFF] focus:bg-white focus:outline-none"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-[12px] font-medium text-slate-600">
-                상대방 상태 메시지
+                상대방 아이디(닉네임)
               </label>
               <input
                 type="text"
-                value={config.otherStatus}
-                onChange={(e) =>
-                  onChangeConfig({ otherStatus: e.target.value })
-                }
-                placeholder="방금까지 접속함"
+                value={config.otherName}
+                onChange={(e) => onChangeConfig({ otherName: e.target.value })}
+                placeholder="🟢 김부장·12/8 57팀 예약중"
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] text-slate-900 focus:border-[#007AFF] focus:bg-white focus:outline-none"
               />
             </div>
-          </div>
 
-          <div>
-            <label className="mb-1 block text-[12px] font-medium text-slate-600">
-              상대방 아이디(닉네임)
-            </label>
-            <input
-              type="text"
-              value={config.otherName}
-              onChange={(e) => onChangeConfig({ otherName: e.target.value })}
-              placeholder="🟢 김부장·12/8 57팀 예약중 💠"
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] text-slate-900 focus:border-[#007AFF] focus:bg-white focus:outline-none"
-            />
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-slate-600">
+                날짜 구분선
+              </label>
+              <input
+                type="text"
+                value={config.dateLabel || ""}
+                onChange={(e) => onChangeConfig({ dateLabel: e.target.value })}
+                placeholder={
+                  config.platform === "kakaotalk"
+                    ? "2026년 12월 8일 화요일"
+                    : "10월 3일"
+                }
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] text-slate-900 focus:border-[#007AFF] focus:bg-white focus:outline-none"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -265,6 +332,20 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               />
             </div>
           </div>
+
+          {(config.platform || "telegram") === "telegram" && (
+            <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-[12px] font-medium text-slate-700 select-none">
+              <input
+                type="checkbox"
+                checked={config.verifiedBadge !== false}
+                onChange={(e) =>
+                  onChangeConfig({ verifiedBadge: e.target.checked })
+                }
+                className="h-3.5 w-3.5 rounded border-slate-300 text-[#007AFF] focus:ring-[#007AFF]"
+              />
+              <span>텔레그램 파란 인증 배지 표시</span>
+            </label>
+          )}
         </section>
 
         {/* Section 2: AI Virtual Conversation Generator */}
@@ -441,12 +522,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           {isAdmin && (
             <div className="space-y-5">
               <p className="text-[12px] leading-relaxed text-slate-600">
-                관리자 편집 활성화됨 · 말풍선을 클릭해 내용을 수정하거나 드래그해
-                순서를 바꿀 수 있습니다. (
-                {isFirebaseConfigured
-                  ? "Firebase Firestore & Storage 실시간 저장"
-                  : "로컬 브라우저 저장소 폴백 모드"}
-                )
+                관리자 편집 활성화됨 · 수정한 대화, 프로필 사진, 배경 이미지는
+                브라우저 내부 저장소(IndexedDB)에 자동 저장됩니다.
               </p>
 
               {/* Profile & Wallpaper Upload */}
@@ -508,7 +585,9 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       }
                       className="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-50"
                     >
-                      기본 텔레그램 배경 복원
+                      {config.platform === "kakaotalk"
+                        ? "기본 카톡 배경 복원"
+                        : "기본 텔레그램 배경 복원"}
                     </button>
                   )}
                 </div>
@@ -521,7 +600,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) {
-                      void handleUploadImage(file, "avatars", (url) =>
+                      void handleUploadImage(file, (url) =>
                         onChangeConfig({ avatarUrl: url }),
                       );
                     }
@@ -536,7 +615,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) {
-                      void handleUploadImage(file, "backgrounds", (url) =>
+                      void handleUploadImage(file, (url) =>
                         onChangeConfig({ customBackgroundUrl: url }),
                       );
                     }
@@ -598,9 +677,16 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       value={selectedMessage.sender}
                       onChange={(e) => {
                         const sender = e.target.value as SenderType;
+                        const isKakao = config.platform === "kakaotalk";
                         onUpdateMessage(selectedMessage.id, {
                           sender,
-                          readStatus: sender === "me" ? "read" : "none",
+                          readStatus: isKakao
+                            ? selectedMessage.readStatus === "sent"
+                              ? "sent"
+                              : "read"
+                            : sender === "me"
+                              ? "read"
+                              : "none",
                         });
                       }}
                       className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px]"
@@ -620,20 +706,43 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] tabular-nums"
                     />
 
-                    <select
-                      disabled={selectedMessage.sender !== "me"}
-                      value={selectedMessage.readStatus}
-                      onChange={(e) =>
-                        onUpdateMessage(selectedMessage.id, {
-                          readStatus: e.target.value as ReadStatus,
-                        })
-                      }
-                      className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] disabled:opacity-45"
-                    >
-                      <option value="read">읽음 (✓✓)</option>
-                      <option value="sent">전송됨 (✓)</option>
-                      <option value="none">표시 없음</option>
-                    </select>
+                    {config.platform === "kakaotalk" ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateMessage(selectedMessage.id, {
+                            readStatus:
+                              selectedMessage.readStatus === "sent"
+                                ? "read"
+                                : "sent",
+                          })
+                        }
+                        className={`rounded-lg border px-2 py-1.5 text-[12px] font-semibold transition-colors ${
+                          selectedMessage.readStatus === "sent"
+                            ? "border-amber-300 bg-[#FEE500] text-slate-900"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {selectedMessage.readStatus === "sent"
+                          ? "안 읽음 (1)"
+                          : "읽음"}
+                      </button>
+                    ) : (
+                      <select
+                        disabled={selectedMessage.sender !== "me"}
+                        value={selectedMessage.readStatus}
+                        onChange={(e) =>
+                          onUpdateMessage(selectedMessage.id, {
+                            readStatus: e.target.value as ReadStatus,
+                          })
+                        }
+                        className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] disabled:opacity-45"
+                      >
+                        <option value="read">읽음 (✓✓)</option>
+                        <option value="sent">전송됨 (✓)</option>
+                        <option value="none">표시 없음</option>
+                      </select>
+                    )}
                   </div>
                 </div>
               )}
@@ -668,15 +777,26 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   />
 
                   <select
-                    disabled={newSender !== "me"}
+                    disabled={
+                      config.platform !== "kakaotalk" && newSender !== "me"
+                    }
                     value={newReadStatus}
                     onChange={(e) =>
                       setNewReadStatus(e.target.value as ReadStatus)
                     }
                     className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[12px] disabled:opacity-45"
                   >
-                    <option value="read">✓✓ 읽음</option>
-                    <option value="sent">✓ 전송</option>
+                    {config.platform === "kakaotalk" ? (
+                      <>
+                        <option value="read">읽음 (1 없음)</option>
+                        <option value="sent">안 읽음 (1 표시)</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="read">✓✓ 읽음</option>
+                        <option value="sent">✓ 전송</option>
+                      </>
+                    )}
                   </select>
                 </div>
 
@@ -722,7 +842,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (file) {
-                        void handleUploadImage(file, "messages", (url) =>
+                        void handleUploadImage(file, (url) =>
                           setNewImageUrl(url),
                         );
                       }

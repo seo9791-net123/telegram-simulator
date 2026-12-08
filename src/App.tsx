@@ -8,6 +8,7 @@ import { domToPng } from "modern-screenshot";
 import { Camera, PanelLeftOpen, Unlock } from "lucide-react";
 import { ControlPanel } from "./components/ControlPanel";
 import { TelegramScreen } from "./components/TelegramScreen";
+import { KakaoTalkScreen } from "./components/KakaoTalkScreen";
 import {
   DEFAULT_CONFIG,
   DEFAULT_MESSAGES,
@@ -19,7 +20,6 @@ import {
   clearLocalState,
   loadInitialSimulatorState,
   persistSimulatorState,
-  subscribeSimulatorState,
   uploadSimulatorImage,
 } from "./lib/storageService";
 
@@ -27,8 +27,7 @@ export default function App() {
   const [config, setConfig] = useState<ChatConfig>(DEFAULT_CONFIG);
   const [messages, setMessages] = useState<ChatMessage[]>(DEFAULT_MESSAGES);
   const hasLoadedInitialRef = useRef(false);
-  const isApplyingRemoteRef = useRef(false);
-  const lastSavedAtRef = useRef(0);
+  const isHydratingRef = useRef(false);
 
   const [isPanelOpen, setIsPanelOpen] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth >= 1024 : true,
@@ -54,15 +53,16 @@ export default function App() {
   const screenRef = useRef<HTMLDivElement | null>(null);
   const isAdmin = Boolean(adminToken);
 
-  // Responsive scale for viewports narrower than 420px
-  const [mobileScale, setMobileScale] = useState(1);
+  // Fit desktop iPhone bezel cleanly inside compact laptop viewport heights
+  const [desktopScale, setDesktopScale] = useState(1);
   useEffect(() => {
     const updateScale = () => {
       const vw = window.innerWidth;
-      if (vw < 420) {
-        setMobileScale(Math.max(0.75, (vw - 24) / 390));
+      const vh = window.innerHeight;
+      if (vw >= 640) {
+        setDesktopScale(Math.min(1, Math.max(0.72, (vh - 40) / 866)));
       } else {
-        setMobileScale(1);
+        setDesktopScale(1);
       }
     };
     updateScale();
@@ -70,48 +70,36 @@ export default function App() {
     return () => window.removeEventListener("resize", updateScale);
   }, []);
 
-  // Load initial state from Firestore (with LocalStorage fallback) & subscribe to real-time updates
+  // Load initial state from browser IndexedDB / localStorage on mount
   useEffect(() => {
     let active = true;
-    let unsubscribe: (() => void) | null = null;
 
     void loadInitialSimulatorState().then((initial) => {
       if (!active) return;
-      isApplyingRemoteRef.current = true;
-      lastSavedAtRef.current = initial.updatedAt;
+      isHydratingRef.current = true;
       setConfig(initial.config);
       setMessages(initial.messages);
       hasLoadedInitialRef.current = true;
       requestAnimationFrame(() => {
-        isApplyingRemoteRef.current = false;
-      });
-
-      unsubscribe = subscribeSimulatorState((remote) => {
-        if (!active || remote.updatedAt <= lastSavedAtRef.current) return;
-        isApplyingRemoteRef.current = true;
-        lastSavedAtRef.current = remote.updatedAt;
-        setConfig(remote.config);
-        setMessages(remote.messages);
-        requestAnimationFrame(() => {
-          isApplyingRemoteRef.current = false;
-        });
+        isHydratingRef.current = false;
       });
     });
 
     return () => {
       active = false;
-      if (unsubscribe) unsubscribe();
     };
   }, []);
 
-  // Debounced auto-save to LocalStorage & Firestore on edits
+  // Auto-save edits (messages, avatar, wallpaper, settings) to browser storage
   useEffect(() => {
-    if (!hasLoadedInitialRef.current || isApplyingRemoteRef.current) return;
+    if (!hasLoadedInitialRef.current || isHydratingRef.current) return;
     const timer = window.setTimeout(() => {
-      const updatedAt = Date.now();
-      lastSavedAtRef.current = updatedAt;
-      void persistSimulatorState({ config, messages, updatedAt });
-    }, 800);
+      void persistSimulatorState({
+        config,
+        messages,
+        updatedAt: Date.now(),
+      });
+    }, 350);
     return () => window.clearTimeout(timer);
   }, [config, messages]);
 
@@ -217,7 +205,7 @@ export default function App() {
   const handleQuickImageAttach = useCallback(
     async (file: File) => {
       try {
-        const { url } = await uploadSimulatorImage(file, "messages");
+        const { url } = await uploadSimulatorImage(file);
         const lastTime = messages[messages.length - 1]?.time || "11:30";
         handleAddMessage({
           sender: "me",
@@ -279,6 +267,7 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          platform: config.platform || "telegram",
           myName: config.myName,
           otherName: config.otherName,
           otherStatus: config.otherStatus,
@@ -309,8 +298,6 @@ export default function App() {
 
   const handleResetSample = useCallback(() => {
     clearLocalState();
-    const updatedAt = Date.now();
-    lastSavedAtRef.current = updatedAt;
     setConfig(DEFAULT_CONFIG);
     setMessages(DEFAULT_MESSAGES);
     setSelectedMessageId(null);
@@ -318,7 +305,7 @@ export default function App() {
     void persistSimulatorState({
       config: DEFAULT_CONFIG,
       messages: DEFAULT_MESSAGES,
-      updatedAt,
+      updatedAt: Date.now(),
     });
   }, []);
 
@@ -333,11 +320,12 @@ export default function App() {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       );
 
+      const isKakao = config.platform === "kakaotalk";
       const dataUrl = await domToPng(screenRef.current, {
         scale: 3,
         width: 390,
         height: 844,
-        backgroundColor: "#C8DAB8",
+        backgroundColor: isKakao ? "#BACEE0" : "#C8DAB8",
       });
 
       const link = document.createElement("a");
@@ -348,7 +336,7 @@ export default function App() {
       )}${String(now.getDate()).padStart(2, "0")}-${String(
         now.getHours(),
       ).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
-      link.download = `telegram-ios-${stamp}.png`;
+      link.download = `${isKakao ? "kakaotalk" : "telegram"}-ios-${stamp}.png`;
       link.href = dataUrl;
       link.click();
 
@@ -361,13 +349,13 @@ export default function App() {
     } finally {
       setIsCapturing(false);
     }
-  }, []);
+  }, [config.platform]);
 
   return (
-    <div className="relative flex min-h-screen w-full overflow-x-hidden bg-[#EEF1F5]">
+    <div className="relative flex min-h-dvh w-full overflow-x-hidden bg-[#EEF1F5]">
       {/* Left Collapsible Control Panel */}
       {isPanelOpen && (
-        <div className="fixed inset-y-0 left-0 z-40 h-full w-full max-w-[410px] shadow-xl lg:static lg:z-auto lg:h-screen lg:shadow-none">
+        <div className="fixed inset-y-0 left-0 z-40 h-full w-full shadow-xl sm:max-w-[410px] lg:static lg:z-auto lg:h-screen lg:shadow-none">
           <ControlPanel
             config={config}
             onChangeConfig={handleChangeConfig}
@@ -395,9 +383,39 @@ export default function App() {
       )}
 
       {/* Main Centered Phone Viewport Stage */}
-      <div className="relative flex min-h-screen flex-1 flex-col items-center justify-center px-3 py-6 sm:px-6">
-        {/* Top Floating Controls when Panel is Hidden (or quick access on mobile) */}
-        <div className="fixed top-4 right-4 left-4 z-30 flex items-center justify-between pointer-events-none">
+      <div className="relative flex min-h-dvh flex-1 flex-col items-center justify-start sm:justify-center sm:px-6 sm:py-4">
+        {/* Mobile Native iPhone Header Strip (sits cleanly ABOVE Telegram status bar) */}
+        <div className="flex h-[48px] w-full shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 sm:hidden">
+          <button
+            type="button"
+            onClick={() => setIsPanelOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[12.5px] font-semibold text-slate-800 active:bg-slate-100"
+          >
+            <PanelLeftOpen className="h-3.5 w-3.5 text-[#007AFF]" />
+            <span>설정 · 생성</span>
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            {isAdmin && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700">
+                <Unlock className="h-3 w-3" />
+                편집중
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={isCapturing}
+              onClick={handleCapturePng}
+              className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[12.5px] font-semibold text-white active:bg-slate-800 disabled:opacity-60"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              <span>{isCapturing ? "저장중" : "PNG 저장"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Desktop Floating Controls when Panel is Hidden */}
+        <div className="pointer-events-none fixed top-4 right-4 left-4 z-30 hidden items-center justify-between sm:flex">
           <div className="pointer-events-auto flex items-center gap-2">
             {!isPanelOpen && (
               <button
@@ -413,7 +431,7 @@ export default function App() {
 
           <div className="pointer-events-auto flex items-center gap-2">
             {isAdmin && (
-              <span className="hidden items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/95 px-3 py-1.5 text-[12px] font-semibold text-emerald-700 shadow-xs sm:inline-flex">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/95 px-3 py-1.5 text-[12px] font-semibold text-emerald-700 shadow-xs">
                 <Unlock className="h-3.5 w-3.5" />
                 관리자 편집 중
               </span>
@@ -439,31 +457,72 @@ export default function App() {
           </div>
         )}
 
-        {/* Realistic iPhone Outer Bezel Frame (does NOT get included in PNG capture) */}
+        {/* Phone Stage: Full-bleed iPhone screen on mobile, Bezel Frame on Desktop */}
         <div
-          style={{
-            transform: mobileScale < 1 ? `scale(${mobileScale})` : undefined,
-            transformOrigin: "center center",
-          }}
-          className="rounded-[52px] bg-[#1C1C1E] p-[11px] shadow-[0_28px_70px_-15px_rgba(15,23,42,0.38)] ring-1 ring-black/15"
+          style={
+            desktopScale < 1
+              ? {
+                  width: `${Math.round(412 * desktopScale)}px`,
+                  height: `${Math.round(866 * desktopScale)}px`,
+                }
+              : undefined
+          }
+          className="flex h-[calc(100dvh-48px)] w-full max-w-[430px] items-center justify-center sm:h-auto sm:w-auto sm:max-w-none"
         >
-          <div className="overflow-hidden rounded-[42px] bg-[#C8DAB8]">
-            <TelegramScreen
-              config={config}
-              messages={messages}
-              isAdmin={isAdmin}
-              isCapturing={isCapturing}
-              selectedMessageId={selectedMessageId}
-              onSelectMessage={setSelectedMessageId}
-              onUpdateMessage={handleUpdateMessage}
-              onDeleteMessage={handleDeleteMessage}
-              onMoveMessage={handleMoveMessage}
-              onInsertMessageAfter={handleInsertMessageAfter}
-              onReorderMessages={handleReorderMessages}
-              onQuickSendMessage={handleQuickSendMessage}
-              onQuickImageAttach={handleQuickImageAttach}
-              screenRef={screenRef}
-            />
+          <div
+            style={
+              desktopScale < 1
+                ? {
+                    transform: `scale(${desktopScale})`,
+                    transformOrigin: "center center",
+                  }
+                : undefined
+            }
+            className="h-full w-full sm:h-auto sm:w-auto sm:rounded-[52px] sm:bg-[#1C1C1E] sm:p-[11px] sm:shadow-[0_28px_70px_-15px_rgba(15,23,42,0.38)] sm:ring-1 sm:ring-black/15"
+          >
+            <div
+              className={`h-full w-full overflow-hidden sm:h-auto sm:w-auto sm:rounded-[42px] ${
+                config.platform === "kakaotalk"
+                  ? "bg-[#BACEE0]"
+                  : "bg-[#C8DAB8]"
+              }`}
+            >
+              {config.platform === "kakaotalk" ? (
+                <KakaoTalkScreen
+                  config={config}
+                  messages={messages}
+                  isAdmin={isAdmin}
+                  isCapturing={isCapturing}
+                  selectedMessageId={selectedMessageId}
+                  onSelectMessage={setSelectedMessageId}
+                  onUpdateMessage={handleUpdateMessage}
+                  onDeleteMessage={handleDeleteMessage}
+                  onMoveMessage={handleMoveMessage}
+                  onInsertMessageAfter={handleInsertMessageAfter}
+                  onReorderMessages={handleReorderMessages}
+                  onQuickSendMessage={handleQuickSendMessage}
+                  onQuickImageAttach={handleQuickImageAttach}
+                  screenRef={screenRef}
+                />
+              ) : (
+                <TelegramScreen
+                  config={config}
+                  messages={messages}
+                  isAdmin={isAdmin}
+                  isCapturing={isCapturing}
+                  selectedMessageId={selectedMessageId}
+                  onSelectMessage={setSelectedMessageId}
+                  onUpdateMessage={handleUpdateMessage}
+                  onDeleteMessage={handleDeleteMessage}
+                  onMoveMessage={handleMoveMessage}
+                  onInsertMessageAfter={handleInsertMessageAfter}
+                  onReorderMessages={handleReorderMessages}
+                  onQuickSendMessage={handleQuickSendMessage}
+                  onQuickImageAttach={handleQuickImageAttach}
+                  screenRef={screenRef}
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>

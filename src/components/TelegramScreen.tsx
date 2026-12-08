@@ -1,9 +1,6 @@
 import React, { useRef, useState } from "react";
 import {
   ChevronLeft,
-  Paperclip,
-  Mic,
-  Smile,
   Send,
   ArrowUp,
   ArrowDown,
@@ -47,7 +44,7 @@ const TelegramCheckIcon: React.FC<{ status: ReadStatus }> = ({ status }) => {
       >
         <path
           d="M1.8 5.8L4.7 8.7L11.2 2.2"
-          stroke="#4FA84B"
+          stroke="#4FAE4E"
           strokeWidth="1.5"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -66,14 +63,14 @@ const TelegramCheckIcon: React.FC<{ status: ReadStatus }> = ({ status }) => {
     >
       <path
         d="M1.4 5.8L4.3 8.7L10.8 2.2"
-        stroke="#4FA84B"
+        stroke="#4FAE4E"
         strokeWidth="1.45"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
         d="M5.6 5.8L8.5 8.7L15 2.2"
-        stroke="#4FA84B"
+        stroke="#4FAE4E"
         strokeWidth="1.45"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -81,6 +78,115 @@ const TelegramCheckIcon: React.FC<{ status: ReadStatus }> = ({ status }) => {
     </svg>
   );
 };
+
+/** Authentic iOS Telegram 45-degree tilted thin-line paperclip icon */
+const TelegramPaperclipIcon: React.FC = () => (
+  <svg
+    width="20"
+    height="20"
+    viewBox="0 0 24 24"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M15.8 6.8L8.4 14.2C7.15 15.45 7.15 17.45 8.4 18.7C9.65 19.95 11.65 19.95 12.9 18.7L20.3 11.3C22.25 9.35 22.25 6.2 20.3 4.25C18.35 2.3 15.2 2.3 13.25 4.25L5.85 11.65C3.2 14.3 3.2 18.6 5.85 21.25C8.5 23.9 12.8 23.9 15.45 21.25L21.1 15.6"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** Authentic iOS Telegram round sticker icon with bottom-right folded corner */
+const TelegramStickerIcon: React.FC = () => (
+  <svg
+    width="21"
+    height="21"
+    viewBox="0 0 22 22"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M19.35 12.2A8.45 8.45 0 1 0 12.2 19.35"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M12.2 19.35C15.4 18.65 18.65 15.4 19.35 12.2"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M12.2 19.35C12.2 15.1 15.1 12.2 19.35 12.2"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** Authentic iOS Telegram hollow thin-line microphone icon */
+const TelegramMicIcon: React.FC = () => (
+  <svg
+    width="20"
+    height="20"
+    viewBox="0 0 24 24"
+    fill="none"
+    aria-hidden="true"
+  >
+    <rect
+      x="9"
+      y="3.5"
+      width="6"
+      height="10.5"
+      rx="3"
+      stroke="currentColor"
+      strokeWidth="1.6"
+    />
+    <path
+      d="M5.75 11.25C5.75 14.7 8.55 17.5 12 17.5C15.45 17.5 18.25 14.7 18.25 11.25"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
+    <path
+      d="M12 17.5V20.75M9 20.75H15"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+/** Authentic Telegram scalloped blue verified checkmark badge */
+const TelegramVerifiedBadge: React.FC = () => (
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 20 20"
+    fill="none"
+    className="inline-block shrink-0"
+    aria-label="인증됨"
+  >
+    <path
+      d="M10 1.4L12.1 2.9L14.7 2.6L15.8 5L18.1 6.2L17.6 8.8L18.9 11L17.1 12.9L17.2 15.5L14.7 16.4L13.3 18.6L10.8 17.9L8.4 18.9L6.7 16.9L4.1 16.6L3.6 14L1.5 12.3L2.5 9.9L1.6 7.4L3.8 5.9L4.2 3.3L6.8 3.1L8.5 1.1L10 1.4Z"
+      fill="#2B96E8"
+    />
+    <path
+      d="M6.7 10.2L8.9 12.4L13.6 7.7"
+      stroke="#FFFFFF"
+      strokeWidth="1.95"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
 const QUICK_EMOJIS = ["👍", "😊", "🙏", "ㅎㅎ", "넵!", "확인했습니다"];
 
@@ -106,7 +212,9 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
 
   const batteryClamped = Math.max(1, Math.min(100, Math.round(config.batteryLevel || 73)));
 
@@ -139,38 +247,84 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
     e.target.value = "";
   };
 
+  const handleFeedScroll = () => {
+    const el = mainScrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottom(distanceFromBottom > 64);
+  };
+
+  const scrollToBottom = () => {
+    mainScrollRef.current?.scrollTo({
+      top: mainScrollRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  };
+
   const showAdminUi = isAdmin && !isCapturing;
 
   return (
     <div
       ref={screenRef}
-      className="telegram-ios-font relative flex h-[844px] w-[390px] shrink-0 flex-col overflow-hidden bg-[#C8DAB8] text-black select-none"
+      className={`telegram-ios-font relative flex shrink-0 flex-col overflow-hidden bg-[#C8DAB8] text-black select-none ${
+        isCapturing
+          ? "h-[844px] w-[390px]"
+          : "h-full w-full sm:h-[844px] sm:w-[390px]"
+      }`}
     >
-      {/* Background Layer */}
+      {/* Background Layer (full-bleed behind floating glass header & footer) */}
       <TelegramDoodleBg customBackgroundUrl={config.customBackgroundUrl} />
 
-      {/* Top Overlay: iOS Status Bar + Blurred Chat Header */}
-      <header className="relative z-20 shrink-0 border-b border-black/[0.08] bg-white/75 backdrop-blur-xl">
+      {/* Top Overlay: Soft Liquid-Glass Scrim + iOS Status Bar + Floating Header Pills */}
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-20">
+        {/* Soft top blur fade behind floating pills */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-[108px]"
+          style={{
+            background:
+              "linear-gradient(to bottom, rgba(212, 227, 184, 0.72) 0%, rgba(212, 227, 184, 0.34) 64%, rgba(212, 227, 184, 0) 100%)",
+            backdropFilter: "blur(8px)",
+            WebkitBackdropFilter: "blur(8px)",
+            maskImage:
+              "linear-gradient(to bottom, rgba(0,0,0,1) 58%, rgba(0,0,0,0) 100%)",
+            WebkitMaskImage:
+              "linear-gradient(to bottom, rgba(0,0,0,1) 58%, rgba(0,0,0,0) 100%)",
+          }}
+        />
+
         {/* iOS Status Bar */}
-        <div className="flex h-[46px] items-center justify-between px-5 pt-1.5">
+        <div className="relative z-10 flex h-[44px] items-center justify-between px-4 pt-1.5 sm:px-5">
           {/* Left: Time */}
-          <div className="w-[74px] text-left">
+          <div className="w-[64px] text-left sm:w-[74px]">
             <span className="text-[15px] font-semibold tracking-[-0.02em] text-black tabular-nums">
               {config.statusBarTime || "15:36"}
             </span>
           </div>
 
-          {/* Center: Blue Capsule 'TELEGRAM' */}
+          {/* Center: Blue Capsule with Paper Plane + 'TELEGRAM' */}
           <div className="flex items-center justify-center">
-            <div className="flex h-[22px] items-center justify-center rounded-full bg-[#007AFF] px-3 shadow-[0_1px_2px_rgba(0,122,255,0.28)]">
-              <span className="text-[10.5px] font-bold tracking-[0.06em] text-white">
+            <div className="flex h-[22px] items-center justify-center gap-[4.5px] rounded-full bg-[#1A84F0] px-2.5 shadow-[0_1px_2px_rgba(26,132,240,0.28)]">
+              <svg
+                width="11"
+                height="10"
+                viewBox="0 0 14 12"
+                fill="none"
+                aria-hidden="true"
+                className="-ml-[1px] shrink-0"
+              >
+                <path
+                  d="M12.9 1.2L1.2 5.7C0.6 5.95 0.65 6.45 1.15 6.6L4.1 7.52L10.95 3.2C11.27 3 11.57 3.11 11.33 3.33L5.78 8.34L5.56 11.18C5.85 11.18 5.98 11.05 6.14 10.9L7.6 9.48L10.63 11.72C11.19 12.03 11.59 11.87 11.73 11.2L13.7 1.92C13.88 1.2 13.42 0.99 12.9 1.2Z"
+                  fill="#FFFFFF"
+                />
+              </svg>
+              <span className="text-[10.5px] font-bold tracking-[0.04em] text-white">
                 TELEGRAM
               </span>
             </div>
           </div>
 
           {/* Right: Cellular, Wi-Fi, Battery */}
-          <div className="flex w-[74px] items-center justify-end gap-[5px]">
+          <div className="flex w-[64px] items-center justify-end gap-[5px] sm:w-[74px]">
             {/* Cellular 4-bar signal */}
             <svg
               width="17"
@@ -248,30 +402,48 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
           </div>
         </div>
 
-        {/* Chat Room Navigation Bar */}
-        <div className="flex h-[48px] items-center justify-between px-3 pb-1.5">
-          {/* Left: Circular Frosted Back Button */}
+        {/* Floating Chat Room Navigation Pills */}
+        <div className="pointer-events-auto relative z-10 flex h-[48px] items-center justify-between px-3 pb-1">
+          {/* Left: Circular Frosted Back Button (Black Chevron) */}
           <button
             type="button"
             aria-label="뒤로가기"
             onClick={() => onSelectMessage(null)}
-            className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border border-black/[0.05] bg-white/85 text-[#007AFF] shadow-[0_1px_3px_rgba(0,0,0,0.08)] transition-transform active:scale-95"
+            className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full border border-white/70 text-[#111111] shadow-[0_2px_8px_rgba(0,0,0,0.06)] backdrop-blur-lg transition-transform active:scale-95"
+            style={{ backgroundColor: "rgba(235, 243, 214, 0.74)" }}
           >
-            <ChevronLeft className="h-[22px] w-[22px] -translate-x-[1px]" strokeWidth={2.3} />
+            <ChevronLeft
+              className="h-[21px] w-[21px] -translate-x-[1px]"
+              strokeWidth={2}
+            />
           </button>
 
-          {/* Center: Contact Nickname & Status */}
-          <div className="flex min-w-0 flex-1 flex-col items-center justify-center px-2 text-center">
-            <div className="max-w-[244px] truncate text-[15.5px] leading-[1.2] font-semibold tracking-[-0.02em] text-black">
-              {config.otherName || "상대방"}
-            </div>
-            <div className="mt-[2px] max-w-[210px] truncate text-[11.5px] leading-[1.15] font-normal text-[#6C7278]">
-              {config.otherStatus || "방금까지 접속함"}
+          {/* Center: Floating Translucent Pill with Nickname + Verified Badge + Status */}
+          <div className="flex min-w-0 flex-1 items-center justify-center px-2">
+            <div
+              className="flex min-h-[38px] max-w-[240px] flex-col items-center justify-center rounded-full border border-white/70 px-4 py-[4px] text-center shadow-[0_2px_8px_rgba(0,0,0,0.06)] backdrop-blur-lg sm:max-w-[252px]"
+              style={{ backgroundColor: "rgba(236, 244, 216, 0.76)" }}
+            >
+              <div className="flex w-full items-center justify-center gap-[4px]">
+                <span className="truncate text-[14.5px] leading-[1.18] font-semibold tracking-[-0.02em] text-black">
+                  {config.otherName || "상대방"}
+                </span>
+                {config.verifiedBadge !== false && <TelegramVerifiedBadge />}
+              </div>
+              <div
+                className={`mt-[1px] max-w-[200px] truncate text-[11px] leading-[1.15] font-medium ${
+                  (config.otherStatus || "온라인").includes("온라인")
+                    ? "text-[#4E829B]"
+                    : "text-[#637163]"
+                }`}
+              >
+                {config.otherStatus || "온라인"}
+              </div>
             </div>
           </div>
 
           {/* Right: Circular Profile Avatar */}
-          <div className="relative h-[36px] w-[36px] shrink-0 overflow-hidden rounded-full border border-black/[0.08] bg-[#B4C8A6] shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
+          <div className="relative h-[38px] w-[38px] shrink-0 overflow-hidden rounded-full border border-white/75 bg-[#B4C8A6] shadow-[0_2px_8px_rgba(0,0,0,0.08)]">
             {config.avatarUrl && !avatarFailed ? (
               <img
                 src={config.avatarUrl}
@@ -282,16 +454,20 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#5CA46D] to-[#3B7C4B] text-[14px] font-bold text-white">
-                {(config.otherName || "김").replace(/[^\w가-힣]/g, "").slice(0, 1) || "T"}
+                {(config.otherName || "김")
+                  .replace(/[^\w가-힣]/g, "")
+                  .slice(0, 1) || "T"}
               </div>
             )}
           </div>
         </div>
       </header>
 
-      {/* Scrollable Chat Message Feed */}
+      {/* Scrollable Chat Message Feed (scrolls behind floating header & footer) */}
       <main
-        className="no-scrollbar relative z-10 flex-1 overflow-y-auto px-[10px] pt-[12px] pb-[14px]"
+        ref={mainScrollRef}
+        onScroll={handleFeedScroll}
+        className="no-scrollbar relative z-10 h-full overflow-y-auto px-[10px] pt-[102px] pb-[78px]"
         onClick={() => {
           if (showAdminUi) {
             onSelectMessage(null);
@@ -299,10 +475,13 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
           }
         }}
       >
-        {/* Subtle Date Pill */}
+        {/* Translucent Olive-Green Date Divider Pill */}
         <div className="mb-3 flex justify-center">
-          <span className="rounded-full bg-black/[0.18] px-3 py-[3px] text-[12px] font-medium text-white backdrop-blur-sm">
-            12월 8일
+          <span
+            className="rounded-full px-3 py-[3px] text-[12px] font-medium text-white backdrop-blur-sm"
+            style={{ backgroundColor: "rgba(105, 129, 89, 0.62)" }}
+          >
+            {config.dateLabel || "10월 3일"}
           </span>
         </div>
 
@@ -426,7 +605,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                 {isInlineEditing ? (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="w-[310px] rounded-2xl border border-[#007AFF]/40 bg-white p-2.5 shadow-lg"
+                    className="w-full max-w-[310px] rounded-2xl border border-[#007AFF]/40 bg-white p-2.5 shadow-lg"
                   >
                     <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-600">
                       <span>말풍선 인라인 수정</span>
@@ -496,9 +675,9 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                 ) : (
                   /* Authentic iOS Telegram Speech Bubble */
                   <div
-                    className={`relative max-w-[288px] break-words transition-shadow ${
+                    className={`relative max-w-[76%] break-words transition-shadow sm:max-w-[288px] ${
                       isMe
-                        ? `bg-[#EEFFDE] ${
+                        ? `bg-[#E1FFC7] ${
                             isLastInGroup
                               ? "rounded-[17px] rounded-br-[4px]"
                               : "rounded-[17px]"
@@ -537,7 +716,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                             <span>{msg.text}</span>
                             <span
                               className={`float-right mt-[4px] ml-[8px] inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
-                                isMe ? "text-[#4FA84B]" : "text-[#8E959C]"
+                                isMe ? "text-[#4FAE4E]" : "text-[#8E959C]"
                               }`}
                             >
                               <span>{msg.time}</span>
@@ -563,7 +742,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                         <span>{msg.text}</span>
                         <span
                           className={`float-right mt-[5px] ml-[7px] inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
-                            isMe ? "text-[#4FA84B]" : "text-[#8E959C]"
+                            isMe ? "text-[#4FAE4E]" : "text-[#8E959C]"
                           }`}
                         >
                           <span>{msg.time}</span>
@@ -602,7 +781,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                       >
                         <path
                           d="M5 0C5 7.5 7.5 13 11 15.5C7.5 15.8 3.5 15 0 12.5V0H5Z"
-                          fill="#EEFFDE"
+                          fill="#E1FFC7"
                         />
                       </svg>
                     )}
@@ -614,9 +793,41 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
         </div>
       </main>
 
+      {/* Scroll-to-bottom floating button (visible only when scrolled up) */}
+      {showScrollBottom && !isCapturing && (
+        <button
+          type="button"
+          onClick={scrollToBottom}
+          aria-label="맨 아래로 이동"
+          className="absolute right-[10px] bottom-[72px] z-20 flex h-[40px] w-[40px] items-center justify-center rounded-full text-[#111111] transition-transform active:scale-95"
+          style={{
+            backgroundColor: "rgba(255, 255, 255, 0.48)",
+            border: "1px solid rgba(255, 255, 255, 0.35)",
+            backdropFilter: "blur(12px)",
+            WebkitBackdropFilter: "blur(12px)",
+          }}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M3.5 6L8 10.5L12.5 6"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      )}
+
       {/* Quick Emoji Tray (when toggled) */}
       {showEmojiBar && !isCapturing && (
-        <div className="relative z-20 mx-3 mb-1.5 flex items-center justify-between rounded-2xl border border-black/10 bg-white/90 px-3 py-1.5 shadow-md backdrop-blur-md">
+        <div className="absolute inset-x-3 bottom-[72px] z-30 flex items-center justify-between rounded-2xl border border-white/60 bg-white/90 px-3 py-1.5 shadow-md backdrop-blur-md">
           {QUICK_EMOJIS.map((emoji) => (
             <button
               key={emoji}
@@ -630,17 +841,29 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
         </div>
       )}
 
-      {/* Bottom Input Bar (Blurred Frosted Glass) */}
-      <footer className="relative z-20 shrink-0 border-t border-black/[0.06] bg-white/75 px-[10px] pt-[7px] pb-[20px] backdrop-blur-xl">
+      {/* Bottom Input Bar (Transparent bar + frosted glass 40px floating pills) */}
+      <footer
+        className={`absolute inset-x-0 bottom-0 z-20 bg-transparent px-[10px] pt-[6px] ${
+          isCapturing
+            ? "pb-[22px]"
+            : "pb-[max(20px,calc(env(safe-area-inset-bottom)+10px))] sm:pb-[22px]"
+        }`}
+      >
         <div className="flex items-center gap-[8px]">
-          {/* Paperclip Button */}
+          {/* Paperclip Button (40px glass circle, 45deg tilted thin black clip) */}
           <button
             type="button"
             onClick={handleAttachClick}
             aria-label="파일 첨부"
-            className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white/85 text-[#5E6368] shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition-transform active:scale-95"
+            className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full text-[#111111] transition-transform active:scale-95"
+            style={{
+              backgroundColor: "rgba(255, 255, 255, 0.48)",
+              border: "1px solid rgba(255, 255, 255, 0.35)",
+              backdropFilter: "blur(12px)",
+              WebkitBackdropFilter: "blur(12px)",
+            }}
           >
-            <Paperclip className="h-[18px] w-[18px] -rotate-45" strokeWidth={1.9} />
+            <TelegramPaperclipIcon />
           </button>
           <input
             ref={fileInputRef}
@@ -650,50 +873,67 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
             className="hidden"
           />
 
-          {/* Capsule Input */}
-          <div className="flex h-[34px] flex-1 items-center rounded-full border border-black/[0.07] bg-white/85 pr-2 pl-3.5 shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)]">
+          {/* Translucent Glass Capsule Input (40px height, folded-corner sticker icon) */}
+          <div
+            className="flex h-[40px] flex-1 items-center rounded-full pr-2.5 pl-4"
+            style={{
+              backgroundColor: "rgba(255, 255, 255, 0.48)",
+              border: "1px solid rgba(255, 255, 255, 0.35)",
+              backdropFilter: "blur(12px)",
+              WebkitBackdropFilter: "blur(12px)",
+            }}
+          >
             <input
               type="text"
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="메시지"
-              className="w-full bg-transparent text-[15px] text-black placeholder:text-[#8E959C] focus:outline-none"
+              className="w-full bg-transparent text-[15px] text-black placeholder:text-black/45 focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowEmojiBar((v) => !v)}
               aria-label="스티커 및 이모티콘"
-              className="ml-1 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[#7A8188] hover:text-black"
+              className="ml-1 flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full text-[#111111] transition-opacity hover:opacity-80"
             >
-              <Smile className="h-[19px] w-[19px]" strokeWidth={1.8} />
+              <TelegramStickerIcon />
             </button>
           </div>
 
-          {/* Microphone / Send Button */}
+          {/* Microphone / Send Button (40px glass circle, hollow thin-line iOS mic) */}
           {draftText.trim() ? (
             <button
               type="button"
               onClick={handleSend}
               aria-label="메시지 보내기"
-              className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#007AFF] text-white shadow-[0_1px_3px_rgba(0,122,255,0.3)] transition-transform active:scale-95"
+              className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full bg-[#1A84F0] text-white shadow-[0_2px_8px_rgba(26,132,240,0.32)] transition-transform active:scale-95"
             >
-              <Send className="h-[16px] w-[16px] translate-x-[0.5px]" strokeWidth={2.2} />
+              <Send
+                className="h-[17px] w-[17px] translate-x-[0.5px]"
+                strokeWidth={2.2}
+              />
             </button>
           ) : (
             <button
               type="button"
               aria-label="음성 메시지"
-              className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white/85 text-[#5E6368] shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition-transform active:scale-95"
+              className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full text-[#111111] transition-transform active:scale-95"
+              style={{
+                backgroundColor: "rgba(255, 255, 255, 0.48)",
+                border: "1px solid rgba(255, 255, 255, 0.35)",
+                backdropFilter: "blur(12px)",
+                WebkitBackdropFilter: "blur(12px)",
+              }}
             >
-              <Mic className="h-[18px] w-[18px]" strokeWidth={1.9} />
+              <TelegramMicIcon />
             </button>
           )}
         </div>
 
         {/* iOS Home Indicator */}
         <div className="pointer-events-none absolute right-0 bottom-[6px] left-0 flex justify-center">
-          <div className="h-[4.5px] w-[134px] rounded-full bg-black/80" />
+          <div className="h-[4.5px] w-[134px] rounded-full bg-black/85" />
         </div>
       </footer>
     </div>

@@ -20,8 +20,5 @@ Thumbs.db
 .env*
 !.env.example
 
-# Platform cache & local deploy artifacts
+# Vercel local cache
 .vercel/
-.firebase/
-firebase-debug.log
-firestore-debug.log

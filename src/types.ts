@@ -1,3 +1,4 @@
+export type ChatPlatform = "telegram" | "kakaotalk";
 export type SenderType = "me" | "other";
 export type ReadStatus = "none" | "sent" | "read";
 export type AgeGroup = "10대" | "20대" | "30대" | "40대" | "50대 이상";
@@ -13,9 +14,13 @@ export interface ChatMessage {
 }
 
 export interface ChatConfig {
+  platform?: ChatPlatform;
   myName: string;
   otherName: string;
   otherStatus: string;
+  verifiedBadge?: boolean;
+  kakaoUnreadCount?: string;
+  dateLabel?: string;
   statusBarTime: string;
   batteryLevel: number;
   avatarUrl: string;
@@ -31,9 +36,13 @@ export const DEFAULT_AVATAR_CASUAL =
   "/src/assets/images/avatar_default_contact_1796720796652.jpg";
 
 export const DEFAULT_CONFIG: ChatConfig = {
+  platform: "telegram",
   myName: "나",
-  otherName: "🟢 김부장·12/8 57팀 예약중 💠",
-  otherStatus: "방금까지 접속함",
+  otherName: "🟢 김부장·12/8 57팀 예약중",
+  otherStatus: "온라인",
+  verifiedBadge: true,
+  kakaoUnreadCount: "",
+  dateLabel: "10월 3일",
   statusBarTime: "15:36",
   batteryLevel: 73,
   avatarUrl: DEFAULT_AVATAR_KIM,
@@ -42,6 +51,42 @@ export const DEFAULT_CONFIG: ChatConfig = {
   topic: "12/8 57팀 단체 예약 일정 및 인원 최종 확인",
   tone: "비즈니스",
 };
+
+export function formatKakaoTime(rawTime: string): string {
+  const trimmed = rawTime.trim();
+  if (!trimmed) return "오전 11:30";
+  if (trimmed.startsWith("오전") || trimmed.startsWith("오후")) {
+    return trimmed;
+  }
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return trimmed;
+  const hour24 = Number(match[1]);
+  const minute = match[2];
+  if (Number.isNaN(hour24) || hour24 < 0 || hour24 > 23) return trimmed;
+  const period = hour24 < 12 ? "오전" : "오후";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${period} ${hour12}:${minute}`;
+}
+
+const KOREAN_WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+export function formatKakaoDateLabel(rawDate?: string): string {
+  const trimmed = (rawDate || "").trim();
+  if (!trimmed) return "2026년 12월 8일 화요일";
+  if (trimmed.includes("년")) return trimmed;
+
+  const mdMatch = trimmed.match(/^(\d{1,2})월\s*(\d{1,2})일$/);
+  if (mdMatch) {
+    const month = Number(mdMatch[1]);
+    const day = Number(mdMatch[2]);
+    const d = new Date(2026, month - 1, day);
+    if (!Number.isNaN(d.getTime())) {
+      const weekday = KOREAN_WEEKDAYS[d.getDay()];
+      return `2026년 ${month}월 ${day}일 ${weekday}요일`;
+    }
+  }
+  return trimmed;
+}
 
 export const DEFAULT_MESSAGES: ChatMessage[] = [
   {
