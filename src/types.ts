@@ -26,6 +26,8 @@ export interface ChatConfig {
   batteryLevel: number;
   avatarUrl: string;
   customBackgroundUrl: string | null;
+  wallpaperId?: string;
+  wallpaperOverlay?: number;
   ageGroup: AgeGroup;
   topic: string;
   tone: string;
@@ -49,6 +51,8 @@ export const DEFAULT_CONFIG: ChatConfig = {
   batteryLevel: 73,
   avatarUrl: DEFAULT_AVATAR_KIM,
   customBackgroundUrl: null,
+  wallpaperId: "wp-1",
+  wallpaperOverlay: 0.22,
   ageGroup: "40대",
   topic: "12/8 57팀 단체 예약 일정 및 인원 최종 확인",
   tone: "비즈니스",

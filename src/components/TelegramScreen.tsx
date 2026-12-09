@@ -11,7 +11,7 @@ import {
   ArrowLeftRight,
 } from "lucide-react";
 import type { ChatConfig, ChatMessage, ReadStatus, SenderType } from "../types";
-import { TelegramDoodleBg } from "./TelegramDoodleBg";
+import { TelegramWallpaperBg, TELEGRAM_WALLPAPER_PRESETS } from "./TelegramWallpaperBg";
 
 interface TelegramScreenProps {
   config: ChatConfig;
@@ -278,17 +278,28 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
 
   const showAdminUi = isAdmin && !isCapturing;
 
+  const activePreset =
+    TELEGRAM_WALLPAPER_PRESETS.find((p) => p.id === (config.wallpaperId || "wp-1")) ||
+    TELEGRAM_WALLPAPER_PRESETS[0];
+  const isDarkTheme = activePreset.theme === "dark";
+
   return (
     <div
       ref={screenRef}
-      className={`telegram-ios-font relative flex shrink-0 flex-col overflow-hidden bg-[#C8DAB8] text-black select-none ${
+      className={`telegram-ios-font relative flex shrink-0 flex-col overflow-hidden select-none ${
+        isDarkTheme ? "bg-[#18222D] text-white" : "bg-[#C8DAB8] text-black"
+      } ${
         isCapturing
           ? "h-[844px] w-[390px]"
           : "h-full w-full sm:h-[844px] sm:w-[390px]"
       }`}
     >
       {/* Background Layer (full-bleed behind floating glass header & footer) */}
-      <TelegramDoodleBg customBackgroundUrl={config.customBackgroundUrl} />
+      <TelegramWallpaperBg
+        wallpaperId={config.wallpaperId || "wp-1"}
+        customBackgroundUrl={config.customBackgroundUrl}
+        overlayOpacity={config.wallpaperOverlay ?? 0.22}
+      />
 
       {/* Top Overlay: Soft Liquid-Glass Scrim + iOS Status Bar + Floating Header Pills */}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20">
@@ -692,12 +703,16 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                   <div
                     className={`relative max-w-[76%] break-words transition-shadow sm:max-w-[288px] ${
                       isMe
-                        ? `bg-[#E1FFC7] ${
+                        ? `${
+                            isDarkTheme ? "bg-[#2B5278] text-white" : "bg-[#E1FFC7] text-black"
+                          } ${
                             isLastInGroup
                               ? "rounded-[17px] rounded-br-[4px]"
                               : "rounded-[17px]"
                           }`
-                        : `bg-[#FFFFFF] ${
+                        : `${
+                            isDarkTheme ? "bg-[#18222D] text-white border border-white/10" : "bg-[#FFFFFF] text-black"
+                          } ${
                             isLastInGroup
                               ? "rounded-[17px] rounded-bl-[4px]"
                               : "rounded-[17px]"
@@ -727,11 +742,11 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                           className="max-h-[240px] w-full min-w-[180px] object-cover"
                         />
                         {msg.text ? (
-                          <div className="px-[8px] pt-[5px] pb-[4px] text-[15px] leading-[1.34] tracking-[-0.01em] text-black">
+                          <div className={`px-[8px] pt-[5px] pb-[4px] text-[15px] leading-[1.34] tracking-[-0.01em] ${isDarkTheme ? "text-white" : "text-black"}`}>
                             <span>{msg.text}</span>
                             <span
                               className={`float-right mt-[4px] ml-[8px] inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
-                                isMe ? "text-[#4FAE4E]" : "text-[#8E959C]"
+                                isMe ? (isDarkTheme ? "text-[#65BA65]" : "text-[#4FAE4E]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E959C]")
                               }`}
                             >
                               <span>{msg.time}</span>
@@ -753,7 +768,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                       </div>
                     ) : (
                       /* Standard Text Message with Inline/Bottom-Right Timestamp */
-                      <div className="text-[15px] leading-[1.34] tracking-[-0.012em] whitespace-pre-wrap text-black">
+                      <div className={`text-[15px] leading-[1.34] tracking-[-0.012em] whitespace-pre-wrap ${isDarkTheme ? "text-white" : "text-black"}`}>
                         <span>{msg.text}</span>
                         <span
                           className={`float-right mt-[5px] ml-[7px] inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
@@ -780,7 +795,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                       >
                         <path
                           d="M6 0C6 7.5 3.5 13 0 15.5C3.5 15.8 7.5 15 11 12.5V0H6Z"
-                          fill="#FFFFFF"
+                          fill={isDarkTheme ? "#18222D" : "#FFFFFF"}
                         />
                       </svg>
                     )}
@@ -796,7 +811,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                       >
                         <path
                           d="M5 0C5 7.5 7.5 13 11 15.5C7.5 15.8 3.5 15 0 12.5V0H5Z"
-                          fill="#E1FFC7"
+                          fill={isDarkTheme ? "#2B5278" : "#E1FFC7"}
                         />
                       </svg>
                     )}
