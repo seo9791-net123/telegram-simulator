@@ -32,7 +32,7 @@ import {
   TONE_OPTIONS,
   TOPIC_PRESETS,
 } from "../types";
-import { TELEGRAM_WALLPAPER_PRESETS } from "./TelegramWallpaperBg";
+import { TelegramWallpaperSettings } from "./TelegramWallpaperSettings";
 import { uploadSimulatorImage } from "../lib/storageService";
 
 interface ControlPanelProps {
@@ -350,114 +350,15 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 <span>텔레그램 파란 인증 배지 표시</span>
               </label>
 
-              {/* Wallpaper Picker Section (10 presets 5x2 + custom upload + overlay opacity) */}
-              <div className="space-y-2 pt-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-[12px] font-medium text-slate-600">
-                    텔레그램 배경화면 선택
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => bgInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
-                  >
-                    <Upload className="h-3 w-3" />
-                    <span>내 이미지 직접 업로드(+)</span>
-                  </button>
-                  <input
-                    ref={bgInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        void handleUploadImage(file, (url) =>
-                          onChangeConfig({ customBackgroundUrl: url }),
-                        );
-                      }
-                      e.target.value = "";
-                    }}
-                    className="hidden"
-                  />
-                </div>
-
-                {/* 5x2 Thumbnail Grid */}
-                <div className="grid grid-cols-5 gap-1.5">
-                  {TELEGRAM_WALLPAPER_PRESETS.map((wp) => {
-                    const isSelected =
-                      !config.customBackgroundUrl &&
-                      (config.wallpaperId || "wp-1") === wp.id;
-                    return (
-                      <button
-                        key={wp.id}
-                        type="button"
-                        title={wp.name}
-                        onClick={() =>
-                          onChangeConfig({
-                            wallpaperId: wp.id,
-                            customBackgroundUrl: null,
-                          })
-                        }
-                        className={`group relative flex flex-col items-center overflow-hidden rounded-lg border p-1 text-center transition-all ${
-                          isSelected
-                            ? "border-[#007AFF] ring-2 ring-[#007AFF]/30 bg-blue-50/50"
-                            : "border-slate-200 bg-slate-50 hover:border-slate-300"
-                        }`}
-                      >
-                        <div className="relative h-[42px] w-full overflow-hidden rounded-md border border-black/10">
-                          <img
-                            src={wp.imageUrl}
-                            alt={wp.name}
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover"
-                          />
-                        </div>
-                        <span className="mt-1 w-full truncate text-[10px] font-medium text-slate-700">
-                          {wp.name.split(". ")[1] || wp.name}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Custom Image Preview & Opacity Slider if custom active */}
-                {config.customBackgroundUrl && (
-                  <div className="mt-2 flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
-                    <span className="text-[11.5px] font-medium text-slate-700 truncate max-w-[190px]">
-                      커스텀 배경 적용 중
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onChangeConfig({ customBackgroundUrl: null })}
-                      className="text-[11px] font-semibold text-rose-600 hover:underline"
-                    >
-                      기본 프리셋으로 복원
-                    </button>
-                  </div>
-                )}
-
-                <div className="pt-1">
-                  <div className="flex items-center justify-between text-[11.5px] font-medium text-slate-600">
-                    <span>배경 투명도 / 오버레이</span>
-                    <span className="tabular-nums">
-                      {Math.round((config.wallpaperOverlay ?? 0.22) * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.05}
-                    max={0.65}
-                    step={0.02}
-                    value={config.wallpaperOverlay ?? 0.22}
-                    onChange={(e) =>
-                      onChangeConfig({
-                        wallpaperOverlay: Number(e.target.value),
-                      })
-                    }
-                    className="mt-1 w-full accent-[#007AFF]"
-                  />
-                </div>
-              </div>
+              {/* Wallpaper Picker Section */}
+              <TelegramWallpaperSettings
+                wallpaperId={config.wallpaperId || "wp-1"}
+                customPresets={config.customPresets || {}}
+                wallpaperZoom={config.wallpaperZoom ?? 100}
+                wallpaperOverlay={config.wallpaperOverlay ?? 0.22}
+                customBackgroundUrl={config.customBackgroundUrl}
+                onChangeWallpaper={onChangeConfig}
+              />
             </>
           )}
         </section>

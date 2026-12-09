@@ -27,6 +27,8 @@ export interface ChatConfig {
   avatarUrl: string;
   customBackgroundUrl: string | null;
   wallpaperId?: string;
+  customPresets?: Record<string, string>;
+  wallpaperZoom?: number;
   wallpaperOverlay?: number;
   ageGroup: AgeGroup;
   topic: string;
@@ -52,6 +54,8 @@ export const DEFAULT_CONFIG: ChatConfig = {
   avatarUrl: DEFAULT_AVATAR_KIM,
   customBackgroundUrl: null,
   wallpaperId: "wp-1",
+  customPresets: {},
+  wallpaperZoom: 100,
   wallpaperOverlay: 0.22,
   ageGroup: "40대",
   topic: "12/8 57팀 단체 예약 일정 및 인원 최종 확인",

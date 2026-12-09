@@ -11,7 +11,7 @@ import {
   ArrowLeftRight,
 } from "lucide-react";
 import type { ChatConfig, ChatMessage, ReadStatus, SenderType } from "../types";
-import { TelegramWallpaperBg, TELEGRAM_WALLPAPER_PRESETS } from "./TelegramWallpaperBg";
+import { TelegramWallpaperBg, DEFAULT_TELEGRAM_PRESETS } from "./TelegramWallpaperBg";
 
 interface TelegramScreenProps {
   config: ChatConfig;
@@ -279,9 +279,9 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
   const showAdminUi = isAdmin && !isCapturing;
 
   const activePreset =
-    TELEGRAM_WALLPAPER_PRESETS.find((p) => p.id === (config.wallpaperId || "wp-1")) ||
-    TELEGRAM_WALLPAPER_PRESETS[0];
-  const isDarkTheme = activePreset.theme === "dark";
+    DEFAULT_TELEGRAM_PRESETS.find((p) => p.id === (config.wallpaperId || "wp-1")) ||
+    DEFAULT_TELEGRAM_PRESETS[0];
+  const isDarkTheme = !config.customBackgroundUrl && activePreset.theme === "dark";
 
   return (
     <div
@@ -298,6 +298,8 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
       <TelegramWallpaperBg
         wallpaperId={config.wallpaperId || "wp-1"}
         customBackgroundUrl={config.customBackgroundUrl}
+        customPresets={config.customPresets || {}}
+        wallpaperZoom={config.wallpaperZoom ?? 100}
         overlayOpacity={config.wallpaperOverlay ?? 0.22}
       />
 
