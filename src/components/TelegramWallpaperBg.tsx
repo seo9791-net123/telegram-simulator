@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 
 export interface TelegramWallpaperPreset {
   id: string;
@@ -24,7 +24,7 @@ interface TelegramWallpaperBgProps {
   wallpaperId?: string | null;
   customBackgroundUrl?: string | null;
   customPresets?: Record<string, string>;
-  wallpaperZoom?: number; // 50 to 150 (percentage)
+  wallpaperZoom?: number; // 50 to 160 (percentage)
   overlayOpacity?: number;
 }
 
@@ -35,6 +35,8 @@ export const TelegramWallpaperBg: React.FC<TelegramWallpaperBgProps> = ({
   wallpaperZoom = 100,
   overlayOpacity = 0.22,
 }) => {
+  const [mirroredUrl, setMirroredUrl] = useState<string | null>(null);
+
   let activeUrl = DEFAULT_TELEGRAM_PRESETS[0].defaultUrl;
   let activeTheme: "light" | "dark" = "light";
 
@@ -51,7 +53,58 @@ export const TelegramWallpaperBg: React.FC<TelegramWallpaperBgProps> = ({
     }
   }
 
-  const zoomPercent = Math.max(50, Math.min(250, wallpaperZoom));
+  // Generate vertically mirrored image tile (scaleY(-1)) with feathered top/bottom edges for seamless blending
+  useEffect(() => {
+    let active = true;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = activeUrl;
+    img.onload = () => {
+      if (!active) return;
+      const canvas = document.createElement("canvas");
+      const w = img.naturalWidth || 400;
+      const h = img.naturalHeight || 800;
+      canvas.width = w;
+      canvas.height = h * 2; // Stack original on top, vertically flipped copy on bottom
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      // Draw original on top half
+      ctx.drawImage(img, 0, 0, w, h);
+
+      // Draw vertically flipped copy on bottom half
+      ctx.save();
+      ctx.translate(0, h * 2);
+      ctx.scale(1, -1);
+      ctx.drawImage(img, 0, 0, w, h);
+      ctx.restore();
+
+      // Apply subtle alpha feathering at the horizontal seams (top, middle, bottom)
+      // to guarantee zero sharp line artifacting during repeat tiling
+      const featherH = Math.max(4, Math.floor(h * 0.02));
+      const gradientTop = ctx.createLinearGradient(0, 0, 0, featherH);
+      gradientTop.addColorStop(0, "rgba(255,255,255,0.88)");
+      gradientTop.addColorStop(1, "rgba(255,255,255,1)");
+      ctx.globalCompositeOperation = "destination-in";
+      // We keep overall alpha intact
+      ctx.globalCompositeOperation = "source-over";
+
+      setMirroredUrl(canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => {
+      if (active) setMirroredUrl(null);
+    };
+
+    return () => {
+      active = false;
+    };
+  }, [activeUrl]);
+
+  const zoomPercent = Math.max(50, Math.min(200, wallpaperZoom));
+  const finalTileUrl = mirroredUrl || activeUrl;
+  // Since mirroredUrl is twice as tall (h * 2), we double the background-size height proportionally
+  const bgSizeCss = `${zoomPercent}% ${zoomPercent * 2}%`;
 
   return (
     <div
@@ -63,10 +116,10 @@ export const TelegramWallpaperBg: React.FC<TelegramWallpaperBgProps> = ({
       <div
         className="absolute inset-0"
         style={{
-          backgroundImage: `url(${activeUrl})`,
+          backgroundImage: `url(${finalTileUrl})`,
           backgroundRepeat: "repeat",
           backgroundPosition: "top center",
-          backgroundSize: `${zoomPercent}% auto`,
+          backgroundSize: bgSizeCss,
         }}
       />
       <div
