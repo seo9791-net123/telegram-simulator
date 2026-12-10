@@ -6,12 +6,14 @@ export type BurstMode = "single" | "natural" | "chatty";
 export type VideoAnimationMode = "scroll" | "realtime";
 export type VideoTransitionType = "slide" | "instant";
 export type ScrollSpeedPreset = "slow" | "normal" | "fast";
+export type ScrollModeType = "manual" | "auto";
 
 export interface RecordingConfig {
   includeIntro: boolean;
   transitionTime: number;
   transitionType: VideoTransitionType;
   animationMode: VideoAnimationMode;
+  scrollMode?: ScrollModeType;
   scrollSpeed: ScrollSpeedPreset;
   messageInterval: number;
 }
@@ -21,6 +23,7 @@ export const DEFAULT_RECORDING_CONFIG: RecordingConfig = {
   transitionTime: 4.5,
   transitionType: "slide",
   animationMode: "scroll",
+  scrollMode: "manual",
   scrollSpeed: "normal",
   messageInterval: 0.8,
 };
@@ -73,7 +76,7 @@ export const DEFAULT_CONFIG: ChatConfig = {
   otherName: "🟢 김부장·12/8 57팀 예약중",
   otherStatus: "온라인",
   verifiedBadge: true,
-  kakaoUnreadCount: "",
+  kakaoUnreadCount: "999",
   dateLabel: "10월 3일",
   statusBarTime: "15:36",
   batteryLevel: 73,
@@ -92,18 +95,22 @@ export const DEFAULT_CONFIG: ChatConfig = {
 
 export function formatKakaoTime(rawTime: string): string {
   const trimmed = rawTime.trim();
-  if (!trimmed) return "오전 11:30";
-  if (trimmed.startsWith("오전") || trimmed.startsWith("오후")) {
-    return trimmed;
+  if (!trimmed) return "16:11";
+  const ampmMatch = trimmed.match(/^(오전|오후)\s*(\d{1,2}):(\d{2})$/);
+  if (ampmMatch) {
+    const period = ampmMatch[1];
+    let h = Number(ampmMatch[2]);
+    const m = ampmMatch[3];
+    if (period === "오전" && h === 12) h = 0;
+    else if (period === "오후" && h < 12) h += 12;
+    return `${String(h).padStart(2, "0")}:${m}`;
   }
   const match = trimmed.match(/^(\d{1,2}):(\d{2})$/);
   if (!match) return trimmed;
   const hour24 = Number(match[1]);
   const minute = match[2];
   if (Number.isNaN(hour24) || hour24 < 0 || hour24 > 23) return trimmed;
-  const period = hour24 < 12 ? "오전" : "오후";
-  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  return `${period} ${hour12}:${minute}`;
+  return `${String(hour24).padStart(2, "0")}:${minute}`;
 }
 
 const KOREAN_WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];

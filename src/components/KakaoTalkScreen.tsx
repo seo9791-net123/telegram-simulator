@@ -1,18 +1,23 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
+  ChevronRight,
   Search,
+  Phone,
   Menu,
   Plus,
   Smile,
   Hash,
-  Mic,
+  AudioLines,
   ArrowUp,
   ArrowDown,
   Trash2,
   Check,
   X,
   ArrowLeftRight,
+  ImagePlus,
+  Paperclip,
+  FileText,
 } from "lucide-react";
 import {
   formatKakaoDateLabel,
@@ -43,6 +48,31 @@ interface KakaoTalkScreenProps {
 
 const QUICK_EMOJIS = ["👍", "😊", "🙏", "ㅎㅎ", "ㅋㅋㅋ", "넵!"];
 
+const KakaoShareArrowIcon: React.FC = () => (
+  <svg
+    width="12"
+    height="12"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M8 2.5V10.2M8 2.5L5.2 5.3M8 2.5L10.8 5.3"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M3.5 9.5V12.2C3.5 12.9 4.05 13.45 4.75 13.45H11.25C11.95 13.45 12.5 12.9 12.5 12.2V9.5"
+      stroke="currentColor"
+      strokeWidth="1.55"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
   config,
   messages,
@@ -67,8 +97,17 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
+  const [activeUploadMsgId, setActiveUploadMsgId] = useState<string | null>(
+    null,
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const fileUploadInputRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [config.avatarUrl]);
 
   useEffect(() => {
     if (!scrollResetTrigger) return;
@@ -118,14 +157,20 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
   return (
     <div
       ref={screenRef}
-      className={`telegram-ios-font relative flex shrink-0 flex-col overflow-hidden bg-[#BACEE0] text-[#111111] select-none ${
+      className={`telegram-ios-font relative flex shrink-0 flex-col overflow-hidden bg-[#B2C7D9] text-[#111111] select-none ${
         isCapturing
           ? "h-[844px] w-[390px]"
           : "h-full w-full sm:h-[844px] sm:w-[390px]"
       }`}
     >
-      {/* Background Layer: Classic KakaoTalk #BACEE0 or Custom Uploaded Wallpaper */}
-      <div data-rec-part="bg" className="pointer-events-none absolute inset-0">
+      {/* Background Layer: Classic KakaoTalk #B2C7D9 or Custom Uploaded Wallpaper */}
+      <div
+        data-rec-part="bg"
+        data-wallpaper-type="kakao"
+        data-wallpaper-url={config.customBackgroundUrl || ""}
+        data-wallpaper-base="#B2C7D9"
+        className="pointer-events-none absolute inset-0"
+      >
         {config.customBackgroundUrl ? (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
             <img
@@ -137,24 +182,32 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
             <div className="absolute inset-0 bg-black/5" />
           </div>
         ) : (
-          <div className="pointer-events-none absolute inset-0 bg-[#BACEE0]" />
+          <div className="pointer-events-none absolute inset-0 bg-[#B2C7D9]" />
         )}
       </div>
 
-      {/* Top Overlay: Clean Standard iOS Status Bar + KakaoTalk Header */}
+      {/* Top Overlay: Latest iOS Liquid Glass Floating Pills + Status Bar */}
       <header
         data-rec-part="header"
-        className="absolute inset-x-0 top-0 z-20"
-        style={{
-          backgroundColor: config.customBackgroundUrl
-            ? "rgba(186, 206, 224, 0.86)"
-            : "rgba(186, 206, 224, 0.94)",
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-        }}
+        className="pointer-events-none absolute inset-x-0 top-0 z-20"
       >
-        {/* Standard iOS Status Bar (no Telegram pill) */}
-        <div className="flex h-[44px] items-center justify-between px-5 pt-1.5">
+        {/* Subtle translucent top fade scrim behind floating pills */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-[106px]"
+          style={{
+            background:
+              "linear-gradient(to bottom, rgba(178, 199, 217, 0.78) 0%, rgba(178, 199, 217, 0.36) 64%, rgba(178, 199, 217, 0) 100%)",
+            backdropFilter: "blur(8px)",
+            WebkitBackdropFilter: "blur(8px)",
+            maskImage:
+              "linear-gradient(to bottom, rgba(0,0,0,1) 58%, rgba(0,0,0,0) 100%)",
+            WebkitMaskImage:
+              "linear-gradient(to bottom, rgba(0,0,0,1) 58%, rgba(0,0,0,0) 100%)",
+          }}
+        />
+
+        {/* Standard iOS Status Bar */}
+        <div className="relative z-10 flex h-[44px] items-center justify-between px-5 pt-1.5">
           <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#111111] tabular-nums">
             {config.statusBarTime || "15:36"}
           </span>
@@ -237,45 +290,59 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
           </div>
         </div>
 
-        {/* KakaoTalk Navigation Header */}
-        <div className="relative flex h-[46px] items-center justify-between px-3 pb-1">
-          {/* Left: Back Arrow + Optional Unread Count */}
+        {/* Floating iOS Liquid-Glass KakaoTalk Navigation Pills */}
+        <div className="pointer-events-auto relative z-10 flex h-[46px] items-center justify-between px-3 pb-1">
+          {/* Left Pill: < 999 */}
           <button
             type="button"
             aria-label="뒤로가기"
             onClick={() => onSelectMessage(null)}
-            className="flex items-center gap-0.5 py-1 pr-2 text-[#111111] transition-opacity active:opacity-60"
+            className="flex h-[38px] min-w-[38px] items-center justify-center gap-[1px] rounded-full border border-white/65 px-2.5 text-[#111111] shadow-[0_2px_10px_rgba(0,0,0,0.06)] backdrop-blur-xl transition-transform active:scale-95"
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.72)" }}
           >
-            <ChevronLeft className="h-[24px] w-[24px]" strokeWidth={1.9} />
+            <ChevronLeft
+              className="-ml-[2px] h-[20px] w-[20px]"
+              strokeWidth={2.1}
+            />
             {config.kakaoUnreadCount?.trim() && (
-              <span className="-ml-0.5 text-[15.5px] font-medium text-[#111111] tabular-nums">
+              <span className="pr-0.5 text-[14.5px] font-medium tracking-[-0.02em] text-[#111111] tabular-nums">
                 {config.kakaoUnreadCount.trim()}
               </span>
             )}
           </button>
 
-          {/* Center: Bold Black Opponent Nickname */}
-          <div className="pointer-events-none absolute inset-x-[86px] flex items-center justify-center">
+          {/* Center Title: Opponent Name */}
+          <div className="pointer-events-none absolute inset-x-[122px] flex items-center justify-center">
             <span className="truncate text-[16.5px] font-semibold tracking-[-0.02em] text-[#111111]">
-              {config.otherName || "상대방"}
+              {config.otherName || "김소희"}
             </span>
           </div>
 
-          {/* Right: Search Magnifier + Hamburger Menu */}
-          <div className="flex items-center gap-[14px] pr-1 text-[#111111]">
+          {/* Right Pill: Search + Phone + Menu */}
+          <div
+            className="flex h-[38px] items-center gap-[12px] rounded-full border border-white/65 px-3 text-[#111111] shadow-[0_2px_10px_rgba(0,0,0,0.06)] backdrop-blur-xl"
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.72)" }}
+          >
             <button
               type="button"
               aria-label="대화 내용 검색"
-              className="flex h-[28px] w-[28px] items-center justify-center transition-opacity active:opacity-60"
+              className="flex h-[24px] w-[20px] items-center justify-center transition-opacity active:opacity-60"
             >
-              <Search className="h-[20px] w-[20px]" strokeWidth={1.85} />
+              <Search className="h-[18px] w-[18px]" strokeWidth={1.9} />
+            </button>
+            <button
+              type="button"
+              aria-label="음성통화"
+              className="flex h-[24px] w-[20px] items-center justify-center transition-opacity active:opacity-60"
+            >
+              <Phone className="h-[17px] w-[17px]" strokeWidth={1.9} />
             </button>
             <button
               type="button"
               aria-label="채팅방 메뉴"
-              className="flex h-[28px] w-[28px] items-center justify-center transition-opacity active:opacity-60"
+              className="flex h-[24px] w-[20px] items-center justify-center transition-opacity active:opacity-60"
             >
-              <Menu className="h-[21px] w-[21px]" strokeWidth={1.85} />
+              <Menu className="h-[19px] w-[19px]" strokeWidth={1.9} />
             </button>
           </div>
         </div>
@@ -295,42 +362,22 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
       >
         <div
           data-rec-part="feed-content"
-          className="relative pt-[100px] pb-[78px]"
+          className="relative pt-[102px] pb-[84px]"
         >
-          {/* KakaoTalk Translucent Date Divider Pill */}
+          {/* KakaoTalk Translucent Dark Date Divider Pill: 2026년 12월 6일 일요일 > */}
           <div
             data-rec-part="date-pill"
             className="mb-3.5 flex justify-center px-[12px]"
           >
             <span
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-[4px] text-[11.5px] font-normal text-white"
-              style={{ backgroundColor: "rgba(0, 0, 0, 0.15)" }}
+              className="inline-flex items-center gap-[2px] rounded-full px-3.5 py-[4.5px] text-[12px] font-normal tracking-[-0.01em] text-white"
+              style={{ backgroundColor: "rgba(0, 0, 0, 0.22)" }}
             >
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 14 14"
-                fill="none"
-                aria-hidden="true"
-                className="shrink-0 opacity-90"
-              >
-                <rect
-                  x="1.5"
-                  y="2.5"
-                  width="11"
-                  height="9.5"
-                  rx="1.8"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.25"
-                />
-                <path
-                  d="M1.5 5.5H12.5M4.5 1.3V3.2M9.5 1.3V3.2"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.25"
-                  strokeLinecap="round"
-                />
-              </svg>
               <span>{formatKakaoDateLabel(config.dateLabel)}</span>
+              <ChevronRight
+                className="h-[12.5px] w-[12.5px] translate-y-[0.5px] opacity-85"
+                strokeWidth={2}
+              />
             </span>
           </div>
 
@@ -358,6 +405,10 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
               const isUnread = msg.readStatus === "sent";
               const isSelected = showAdminUi && selectedMessageId === msg.id;
               const isInlineEditing = showAdminUi && inlineEditingId === msg.id;
+              const isPurePhoto =
+                msg.type === "image" && Boolean(msg.imageUrl) && !msg.text;
+              const isPhotoWithCaption =
+                msg.type === "image" && Boolean(msg.imageUrl) && Boolean(msg.text);
 
               return (
                 <div
@@ -399,113 +450,40 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                       : ""
                   }`}
                 >
-                {/* Admin Hover Quick Toolbar */}
-                {showAdminUi && !isInlineEditing && (
-                  <div
-                    className={`mb-1 hidden items-center gap-0.5 rounded-lg bg-slate-900/90 px-1.5 py-0.5 text-white shadow-md group-hover:flex ${
-                      isSelected ? "!flex" : ""
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      title="위로 이동"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onMoveMessage(msg.id, "up");
-                      }}
-                      className="rounded p-1 hover:bg-white/15"
+                  {/* Admin Hover Quick Toolbar */}
+                  {showAdminUi && !isInlineEditing && (
+                    <div
+                      className={`mb-1 hidden items-center gap-0.5 rounded-lg bg-slate-900/90 px-1.5 py-0.5 text-white shadow-md group-hover:flex ${
+                        isSelected ? "!flex" : ""
+                      }`}
                     >
-                      <ArrowUp className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      title="아래로 이동"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onMoveMessage(msg.id, "down");
-                      }}
-                      className="rounded p-1 hover:bg-white/15"
-                    >
-                      <ArrowDown className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      title="발신자 전환"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const nextSender = isMe ? "other" : "me";
-                        onUpdateMessage(msg.id, {
-                          sender: nextSender,
-                          readStatus:
-                            msg.readStatus === "sent" ? "sent" : "read",
-                        });
-                      }}
-                      className="rounded p-1 hover:bg-white/15"
-                    >
-                      <ArrowLeftRight className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      title="아래에 말풍선 추가"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onInsertMessageAfter(msg.id);
-                      }}
-                      className="rounded p-1 hover:bg-white/15"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      title="삭제"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteMessage(msg.id);
-                      }}
-                      className="rounded p-1 text-rose-300 hover:bg-rose-500/30"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                )}
-
-                {/* Inline Editor Card when clicked in Admin Mode */}
-                {isInlineEditing ? (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-[310px] rounded-2xl border border-[#007AFF]/40 bg-white p-2.5 shadow-lg"
-                  >
-                    <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                      <span>카카오톡 말풍선 수정</span>
                       <button
                         type="button"
-                        onClick={() => setInlineEditingId(null)}
-                        className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        title="위로 이동"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMoveMessage(msg.id, "up");
+                        }}
+                        className="rounded p-1 hover:bg-white/15"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <ArrowUp className="h-3 w-3" />
                       </button>
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={msg.text}
-                      onChange={(e) =>
-                        onUpdateMessage(msg.id, { text: e.target.value })
-                      }
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
-                    />
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={msg.time}
-                        onChange={(e) =>
-                          onUpdateMessage(msg.id, { time: e.target.value })
-                        }
-                        placeholder="11:28"
-                        className="w-[62px] rounded-md border border-slate-200 px-2 py-1 text-[12px] tabular-nums focus:border-[#007AFF] focus:outline-none"
-                      />
                       <button
                         type="button"
-                        onClick={() => {
+                        title="아래로 이동"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMoveMessage(msg.id, "down");
+                        }}
+                        className="rounded p-1 hover:bg-white/15"
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        title="발신자 전환"
+                        onClick={(e) => {
+                          e.stopPropagation();
                           const nextSender = isMe ? "other" : "me";
                           onUpdateMessage(msg.id, {
                             sender: nextSender,
@@ -513,164 +491,206 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                               msg.readStatus === "sent" ? "sent" : "read",
                           });
                         }}
-                        className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                        className="rounded p-1 hover:bg-white/15"
                       >
-                        {isMe ? "나 → 상대" : "상대 → 나"}
+                        <ArrowLeftRight className="h-3 w-3" />
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          onUpdateMessage(msg.id, {
-                            readStatus:
-                              msg.readStatus === "sent" ? "read" : "sent",
-                          })
-                        }
-                        className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                          msg.readStatus === "sent"
-                            ? "border-amber-300 bg-[#FEE500]/75 text-slate-900"
-                            : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                        }`}
+                        title="아래에 말풍선 추가"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onInsertMessageAfter(msg.id);
+                        }}
+                        className="rounded p-1 hover:bg-white/15"
                       >
-                        {msg.readStatus === "sent"
-                          ? "안 읽음 (1 표시)"
-                          : "읽음 (1 없음)"}
+                        <Plus className="h-3 w-3" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => setInlineEditingId(null)}
-                        className="ml-auto flex items-center gap-1 rounded-md bg-[#007AFF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0066D6]"
+                        title="사진 첨부"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveUploadMsgId(msg.id);
+                          photoInputRef.current?.click();
+                        }}
+                        className="rounded p-1 hover:bg-white/15"
                       >
-                        <Check className="h-3 w-3" />
-                        완료
+                        <ImagePlus className="h-3 w-3 text-sky-300" />
+                      </button>
+                      <button
+                        type="button"
+                        title="파일 첨부"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveUploadMsgId(msg.id);
+                          fileUploadInputRef.current?.click();
+                        }}
+                        className="rounded p-1 hover:bg-white/15"
+                      >
+                        <Paperclip className="h-3 w-3 text-emerald-300" />
+                      </button>
+                      <button
+                        type="button"
+                        title="삭제"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteMessage(msg.id);
+                        }}
+                        className="rounded p-1 text-rose-300 hover:bg-rose-500/30"
+                      >
+                        <Trash2 className="h-3 w-3" />
                       </button>
                     </div>
-                  </div>
-                ) : isMe ? (
-                  /* === MY MESSAGE (Right-aligned #FEE500 bubble + outside left metadata) === */
-                  <div className="flex max-w-[84%] items-end justify-end gap-[5px]">
-                    {/* Outside Left Metadata: Yellow '1' on top, Time on bottom */}
-                    {(isUnread || !hideTimeSameMinute) && (
-                      <div className="mb-[1px] flex shrink-0 flex-col items-end justify-end leading-none">
-                        {isUnread && (
-                          <span className="text-[11px] leading-[1.15] font-bold text-[#FEE500]">
-                            1
-                          </span>
-                        )}
-                        {!hideTimeSameMinute && (
-                          <span className="mt-[1px] text-[10.5px] leading-[1.15] tracking-[-0.01em] whitespace-nowrap text-[#4B5B69] tabular-nums">
-                            {formattedTime}
-                          </span>
-                        )}
-                      </div>
-                    )}
+                  )}
 
-                    {/* KakaoTalk Yellow Speech Bubble */}
+                  {/* Inline Editor Card when clicked in Admin Mode */}
+                  {isInlineEditing ? (
                     <div
-                      className={`relative max-w-[244px] break-words bg-[#FEE500] text-[#111111] transition-shadow ${
-                        isFirstInGroup
-                          ? "rounded-[14px] rounded-tr-[4px]"
-                          : "rounded-[14px]"
-                      } ${
-                        msg.type === "image" && msg.imageUrl
-                          ? "p-[3px]"
-                          : "px-[11px] py-[7px]"
-                      } ${
-                        showAdminUi
-                          ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
-                              isSelected ? "ring-2 ring-[#007AFF]" : ""
-                            }`
-                          : ""
-                      }`}
-                      style={{
-                        boxShadow: "0 0.5px 1px rgba(0, 0, 0, 0.06)",
-                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full max-w-[310px] rounded-2xl border border-[#007AFF]/40 bg-white p-2.5 shadow-lg"
                     >
-                      {msg.type === "image" && msg.imageUrl ? (
-                        <div className="overflow-hidden rounded-[11px]">
-                          <img
-                            src={msg.imageUrl}
-                            alt={msg.text || "첨부 이미지"}
-                            referrerPolicy="no-referrer"
-                            className="max-h-[240px] w-full min-w-[160px] object-cover"
-                          />
-                          {msg.text && (
-                            <div className="px-[7px] pt-[5px] pb-[4px] text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111]">
-                              {msg.text}
-                            </div>
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                        <span>카카오톡 말풍선 수정</span>
+                        <button
+                          type="button"
+                          onClick={() => setInlineEditingId(null)}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={msg.text}
+                        onChange={(e) =>
+                          onUpdateMessage(msg.id, { text: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                      />
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={msg.time}
+                          onChange={(e) =>
+                            onUpdateMessage(msg.id, { time: e.target.value })
+                          }
+                          placeholder="16:11"
+                          className="w-[62px] rounded-md border border-slate-200 px-2 py-1 text-[12px] tabular-nums focus:border-[#007AFF] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextSender = isMe ? "other" : "me";
+                            onUpdateMessage(msg.id, {
+                              sender: nextSender,
+                              readStatus:
+                                msg.readStatus === "sent" ? "sent" : "read",
+                            });
+                          }}
+                          className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          {isMe ? "나 → 상대" : "상대 → 나"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateMessage(msg.id, {
+                              readStatus:
+                                msg.readStatus === "sent" ? "read" : "sent",
+                            })
+                          }
+                          className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                            msg.readStatus === "sent"
+                              ? "border-amber-300 bg-[#FEE500]/75 text-slate-900"
+                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          {msg.readStatus === "sent"
+                            ? "안 읽음 (1 표시)"
+                            : "읽음 (1 없음)"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setInlineEditingId(null)}
+                          className="ml-auto flex items-center gap-1 rounded-md bg-[#007AFF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0066D6]"
+                        >
+                          <Check className="h-3 w-3" />
+                          완료
+                        </button>
+                      </div>
+                    </div>
+                  ) : isMe ? (
+                    /* === MY MESSAGE (Right-aligned #FEE500 bubble or borderless photo + outside left metadata) === */
+                    <div className="flex max-w-[84%] items-end justify-end gap-[5px]">
+                      {/* Share Circle Icon for Photo Message (Left of Metadata/Image) */}
+                      {(isPurePhoto || isPhotoWithCaption) && (
+                        <div className="mb-[1px] flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full bg-black/20 text-white">
+                          <KakaoShareArrowIcon />
+                        </div>
+                      )}
+
+                      {/* Outside Left Metadata: Yellow '1' on top, 24h Time on bottom */}
+                      {(isUnread || !hideTimeSameMinute) && (
+                        <div className="mb-[1px] flex shrink-0 flex-col items-end justify-end leading-none">
+                          {isUnread && (
+                            <span className="text-[11px] leading-[1.15] font-bold text-[#FEE500]">
+                              1
+                            </span>
+                          )}
+                          {!hideTimeSameMinute && (
+                            <span className="mt-[1px] text-[10.5px] leading-[1.15] tracking-[-0.01em] whitespace-nowrap text-[#4B5B69] tabular-nums">
+                              {formattedTime}
+                            </span>
                           )}
                         </div>
-                      ) : (
-                        <div className="text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111]">
-                          {msg.text}
-                        </div>
                       )}
 
-                      {/* Top-right tail on first bubble in group */}
-                      {isFirstInGroup && (
-                        <svg
-                          width="9"
-                          height="10"
-                          viewBox="0 0 9 10"
-                          fill="none"
-                          className="pointer-events-none absolute top-[2px] -right-[5px]"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 0H7.5C8.5 0 8.8 1.2 7.8 2C5.2 4 3.6 6.8 3.2 9.5H0V0Z"
-                            fill="#FEE500"
-                          />
-                        </svg>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  /* === OPPONENT MESSAGE (Left-aligned avatar + name + #FFFFFF bubble + outside right metadata) === */
-                  <div
-                    className={`flex max-w-[88%] items-start gap-[8px] ${
-                      isFirstInGroup ? "" : "pl-[46px]"
-                    }`}
-                  >
-                    {/* Opponent Avatar (Squircle) on first message of consecutive group */}
-                    {isFirstInGroup && (
-                      <div className="relative h-[38px] w-[38px] shrink-0 overflow-hidden rounded-[14px] bg-[#A5BDD3] shadow-[0_1px_2px_rgba(0,0,0,0.08)]">
-                        {config.avatarUrl && !avatarFailed ? (
-                          <img
-                            src={config.avatarUrl}
-                            alt={config.otherName}
-                            referrerPolicy="no-referrer"
-                            onError={() => setAvatarFailed(true)}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center bg-[#7D9BB8] text-[14px] font-bold text-white">
-                            {(config.otherName || "김")
-                              .replace(/[^\w가-힣]/g, "")
-                              .slice(0, 1) || "K"}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="flex min-w-0 flex-col items-start">
-                      {/* Opponent Name above first bubble */}
-                      {isFirstInGroup && (
-                        <span className="mb-[4px] max-w-[210px] truncate text-[12px] leading-[1.2] font-normal text-[#2D3842]">
-                          {config.otherName || "상대방"}
-                        </span>
-                      )}
-
-                      <div className="flex items-end gap-[5px]">
-                        {/* Pure White Speech Bubble */}
+                      {isPurePhoto ? (
+                        /* Pure Borderless Rounded Image Box (rounded-16px, no bubble border/tail) */
                         <div
-                          className={`relative max-w-[234px] break-words bg-[#FFFFFF] text-[#111111] transition-shadow ${
-                            isFirstInGroup
-                              ? "rounded-[14px] rounded-tl-[4px]"
-                              : "rounded-[14px]"
-                          } ${
-                            msg.type === "image" && msg.imageUrl
-                              ? "p-[3px]"
-                              : "px-[11px] py-[7px]"
-                          } ${
+                          className={`relative max-w-[216px] overflow-hidden rounded-[16px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${
+                            showAdminUi
+                              ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
+                                  isSelected ? "ring-2 ring-[#007AFF]" : ""
+                                }`
+                              : ""
+                          }`}
+                        >
+                          <img
+                            src={msg.imageUrl}
+                            alt="첨부 이미지"
+                            referrerPolicy="no-referrer"
+                            className="block max-h-[250px] w-full min-w-[165px] object-cover"
+                          />
+                        </div>
+                      ) : isPhotoWithCaption ? (
+                        /* Photo + Caption Bubble */
+                        <div
+                          className={`flex max-w-[232px] flex-col items-end gap-1 ${
+                            showAdminUi
+                              ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
+                                  isSelected ? "ring-2 ring-[#007AFF]" : ""
+                                }`
+                              : ""
+                          }`}
+                        >
+                          <div className="w-full overflow-hidden rounded-[16px] shadow-[0_1px_2px_rgba(0,0,0,0.08)]">
+                            <img
+                              src={msg.imageUrl}
+                              alt={msg.text || "첨부 이미지"}
+                              referrerPolicy="no-referrer"
+                              className="block max-h-[240px] w-full min-w-[165px] object-cover"
+                            />
+                          </div>
+                          <div className="rounded-[14px] bg-[#FEE500] px-[11px] py-[7px] text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111] shadow-[0_0.5px_1px_rgba(0,0,0,0.06)]">
+                            {msg.text}
+                          </div>
+                        </div>
+                      ) : (
+                        /* KakaoTalk Yellow Speech Bubble (#FEE500) */
+                        <div
+                          className={`relative max-w-[244px] break-words rounded-[14px] bg-[#FEE500] px-[11px] py-[7px] text-[#111111] transition-shadow ${
                             showAdminUi
                               ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
                                   isSelected ? "ring-2 ring-[#007AFF]" : ""
@@ -678,82 +698,273 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                               : ""
                           }`}
                           style={{
-                            boxShadow: "0 0.5px 1px rgba(0, 0, 0, 0.06)",
+                            filter:
+                              "drop-shadow(0 0.5px 0.8px rgba(0, 0, 0, 0.05))",
                           }}
                         >
-                          {msg.type === "image" && msg.imageUrl ? (
-                            <div className="overflow-hidden rounded-[11px]">
-                              <img
-                                src={msg.imageUrl}
-                                alt={msg.text || "첨부 이미지"}
-                                referrerPolicy="no-referrer"
-                                className="max-h-[240px] w-full min-w-[160px] object-cover"
-                              />
-                              {msg.text && (
-                                <div className="px-[7px] pt-[5px] pb-[4px] text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111]">
-                                  {msg.text}
+                          <div className="relative z-10">
+                            {msg.type === "file" ? (
+                              <div className="flex flex-col">
+                                <div className="flex items-center gap-2.5 py-0.5 pr-1">
+                                  <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-[#111111]/10 text-[#111111]">
+                                    <FileText
+                                      className="h-[19px] w-[19px]"
+                                      strokeWidth={1.85}
+                                    />
+                                  </div>
+                                  <div className="flex min-w-0 flex-1 flex-col">
+                                    <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[#111111]">
+                                      {msg.fileName || "문서파일.pdf"}
+                                    </span>
+                                    <span className="text-[11.5px] text-[#4B4411]">
+                                      {msg.fileSize || "1.4 MB"}
+                                    </span>
+                                  </div>
                                 </div>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111]">
-                              {msg.text}
-                            </div>
-                          )}
+                                {msg.text && (
+                                  <div className="pt-1.5 text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111]">
+                                    {msg.text}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111]">
+                                {msg.text}
+                              </div>
+                            )}
+                          </div>
 
-                          {/* Top-left tail on first bubble in group */}
+                          {/* Exact top-right hook tail on first bubble in group */}
                           {isFirstInGroup && (
                             <svg
-                              width="9"
-                              height="10"
-                              viewBox="0 0 9 10"
+                              width="14"
+                              height="14"
+                              viewBox="0 0 14 14"
                               fill="none"
-                              className="pointer-events-none absolute top-[2px] -left-[5px]"
+                              xmlns="http://www.w3.org/2000/svg"
+                              style={{
+                                position: "absolute",
+                                top: 0,
+                                right: -6,
+                                pointerEvents: "none",
+                              }}
                               aria-hidden="true"
                             >
                               <path
-                                d="M9 0H1.5C0.5 0 0.2 1.2 1.2 2C3.8 4 5.4 6.8 5.8 9.5H9V0Z"
-                                fill="#FFFFFF"
+                                d="M0 0H14C10.5 1.2 8.5 4.2 8.5 9V14H0V0Z"
+                                fill="#FEE500"
                               />
                             </svg>
                           )}
                         </div>
+                      )}
+                    </div>
+                  ) : (
+                    /* === OPPONENT MESSAGE (Left-aligned squircle avatar + name + #FFFFFF bubble + outside right metadata) === */
+                    <div
+                      className={`flex max-w-[88%] items-start gap-[8px] ${
+                        isFirstInGroup ? "" : "pl-[46px]"
+                      }`}
+                    >
+                      {/* Opponent Avatar (Squircle 38x38 border-radius: 14px) on first message of consecutive group */}
+                      {isFirstInGroup && (
+                        <div
+                          className="relative shrink-0 overflow-hidden bg-[#9BD4D0] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                          style={{
+                            width: "38px",
+                            height: "38px",
+                            borderRadius: "14px",
+                          }}
+                        >
+                          {config.avatarUrl && !avatarFailed ? (
+                            <img
+                              src={config.avatarUrl}
+                              alt={config.otherName}
+                              referrerPolicy="no-referrer"
+                              onError={() => setAvatarFailed(true)}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#A9DCD8] to-[#8DCBC8] text-white/95">
+                              <svg
+                                width="22"
+                                height="22"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                                aria-hidden="true"
+                              >
+                                <circle cx="12" cy="8.5" r="4" />
+                                <path d="M4.5 20.5C4.5 16.6 7.8 14 12 14C16.2 14 19.5 16.6 19.5 20.5" />
+                              </svg>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
-                        {/* Outside Right Metadata: Yellow '1' on top, Time on bottom */}
-                        {(isUnread || !hideTimeSameMinute) && (
-                          <div className="mb-[1px] flex shrink-0 flex-col items-start justify-end leading-none">
-                            {isUnread && (
-                              <span className="text-[11px] leading-[1.15] font-bold text-[#FEE500]">
-                                1
-                              </span>
-                            )}
-                            {!hideTimeSameMinute && (
-                              <span className="mt-[1px] text-[10.5px] leading-[1.15] tracking-[-0.01em] whitespace-nowrap text-[#4B5B69] tabular-nums">
-                                {formattedTime}
-                              </span>
-                            )}
-                          </div>
+                      <div className="flex min-w-0 flex-col items-start">
+                        {/* Opponent Name above first bubble (12px, #4A5568, 4px gap) */}
+                        {isFirstInGroup && (
+                          <span className="mb-[4px] max-w-[210px] truncate text-[12px] leading-[1.2] font-normal text-[#4A5568]">
+                            {config.otherName || "김소희"}
+                          </span>
                         )}
+
+                        <div className="flex items-end gap-[5px]">
+                          {isPurePhoto ? (
+                            /* Pure Borderless Rounded Image Box */
+                            <div
+                              className={`relative max-w-[210px] overflow-hidden rounded-[16px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${
+                                showAdminUi
+                                  ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
+                                      isSelected ? "ring-2 ring-[#007AFF]" : ""
+                                    }`
+                                  : ""
+                              }`}
+                            >
+                              <img
+                                src={msg.imageUrl}
+                                alt="첨부 이미지"
+                                referrerPolicy="no-referrer"
+                                className="block max-h-[250px] w-full min-w-[160px] object-cover"
+                              />
+                            </div>
+                          ) : isPhotoWithCaption ? (
+                            /* Photo + Caption */
+                            <div
+                              className={`flex max-w-[224px] flex-col items-start gap-1 ${
+                                showAdminUi
+                                  ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
+                                      isSelected ? "ring-2 ring-[#007AFF]" : ""
+                                    }`
+                                  : ""
+                              }`}
+                            >
+                              <div className="w-full overflow-hidden rounded-[16px] shadow-[0_1px_2px_rgba(0,0,0,0.08)]">
+                                <img
+                                  src={msg.imageUrl}
+                                  alt={msg.text || "첨부 이미지"}
+                                  referrerPolicy="no-referrer"
+                                  className="block max-h-[240px] w-full min-w-[160px] object-cover"
+                                />
+                              </div>
+                              <div className="rounded-[14px] bg-[#FFFFFF] px-[11px] py-[7px] text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111] shadow-[0_0.5px_1px_rgba(0,0,0,0.06)]">
+                                {msg.text}
+                              </div>
+                            </div>
+                          ) : (
+                            /* Pure White Speech Bubble (#FFFFFF) */
+                            <div
+                              className={`relative max-w-[234px] break-words rounded-[14px] bg-[#FFFFFF] px-[11px] py-[7px] text-[#111111] transition-shadow ${
+                                showAdminUi
+                                  ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
+                                      isSelected ? "ring-2 ring-[#007AFF]" : ""
+                                    }`
+                                  : ""
+                              }`}
+                              style={{
+                                filter:
+                                  "drop-shadow(0 0.5px 0.8px rgba(0, 0, 0, 0.05))",
+                              }}
+                            >
+                              <div className="relative z-10">
+                                {msg.type === "file" ? (
+                                  <div className="flex flex-col">
+                                    <div className="flex items-center gap-2.5 py-0.5 pr-1">
+                                      <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-[#E8EEF4] text-[#4A6B8A]">
+                                        <FileText
+                                          className="h-[19px] w-[19px]"
+                                          strokeWidth={1.85}
+                                        />
+                                      </div>
+                                      <div className="flex min-w-0 flex-1 flex-col">
+                                        <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[#111111]">
+                                          {msg.fileName || "문서파일.pdf"}
+                                        </span>
+                                        <span className="text-[11.5px] text-[#6B7280]">
+                                          {msg.fileSize || "1.4 MB"}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    {msg.text && (
+                                      <div className="pt-1.5 text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111]">
+                                        {msg.text}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111]">
+                                    {msg.text}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Exact top-left hook tail on first bubble in group */}
+                              {isFirstInGroup && (
+                                <svg
+                                  width="14"
+                                  height="14"
+                                  viewBox="0 0 14 14"
+                                  fill="none"
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  style={{
+                                    position: "absolute",
+                                    top: 0,
+                                    left: -6,
+                                    pointerEvents: "none",
+                                  }}
+                                  aria-hidden="true"
+                                >
+                                  <path
+                                    d="M14 0H0C3.5 1.2 5.5 4.2 5.5 9V14H14V0Z"
+                                    fill="#FFFFFF"
+                                  />
+                                </svg>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Outside Right Metadata: Yellow '1' on top, 24h Time on bottom */}
+                          {(isUnread || !hideTimeSameMinute) && (
+                            <div className="mb-[1px] flex shrink-0 flex-col items-start justify-end leading-none">
+                              {isUnread && (
+                                <span className="text-[11px] leading-[1.15] font-bold text-[#FEE500]">
+                                  1
+                                </span>
+                              )}
+                              {!hideTimeSameMinute && (
+                                <span className="mt-[1px] text-[10.5px] leading-[1.15] tracking-[-0.01em] whitespace-nowrap text-[#4B5B69] tabular-nums">
+                                  {formattedTime}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Share Circle Icon for Opponent Photo Message */}
+                          {(isPurePhoto || isPhotoWithCaption) && (
+                            <div className="mb-[1px] flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full bg-black/20 text-white">
+                              <KakaoShareArrowIcon />
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </main>
 
       {/* Quick Emoji Tray (when toggled) */}
       {showEmojiBar && !isCapturing && (
-        <div className="absolute inset-x-3 bottom-[74px] z-30 flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-1.5 shadow-md">
+        <div className="absolute inset-x-3 bottom-[76px] z-30 flex items-center justify-between rounded-2xl border border-white/60 bg-white/90 px-3 py-1.5 shadow-md backdrop-blur-md">
           {QUICK_EMOJIS.map((emoji) => (
             <button
               key={emoji}
               type="button"
               onClick={() => setDraftText((prev) => `${prev}${emoji}`)}
-              className="rounded-lg px-2 py-1 text-[13px] font-medium hover:bg-slate-100"
+              className="rounded-lg px-2 py-1 text-[13px] font-medium hover:bg-black/5"
             >
               {emoji}
             </button>
@@ -761,24 +972,25 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
         </div>
       )}
 
-      {/* Bottom KakaoTalk White Input Bar */}
+      {/* Bottom Floating Liquid-Glass Input Bar */}
       <footer
         data-rec-part="footer"
-        className={`absolute inset-x-0 bottom-0 z-20 border-t border-black/[0.06] bg-[#FFFFFF] px-[10px] pt-[7px] ${
+        className={`absolute inset-x-0 bottom-0 z-20 bg-transparent px-[10px] pt-[6px] ${
           isCapturing
             ? "pb-[22px]"
             : "pb-[max(20px,calc(env(safe-area-inset-bottom)+10px))] sm:pb-[22px]"
         }`}
       >
         <div className="flex items-center gap-[8px]">
-          {/* Plus Attachment Button */}
+          {/* Independent Circular Floating '+' Button */}
           <button
             type="button"
             onClick={handleAttachClick}
             aria-label="플러스 메뉴 / 이미지 첨부"
-            className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[#6B7280] transition-colors hover:bg-slate-100 hover:text-[#111111]"
+            className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full border border-white/65 text-[#111111] shadow-[0_2px_10px_rgba(0,0,0,0.06)] backdrop-blur-xl transition-transform active:scale-95"
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.78)" }}
           >
-            <Plus className="h-[22px] w-[22px]" strokeWidth={1.85} />
+            <Plus className="h-[22px] w-[22px]" strokeWidth={1.9} />
           </button>
           <input
             ref={fileInputRef}
@@ -788,54 +1000,55 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
             className="hidden"
           />
 
-          {/* Light Gray Capsule Input with Smile & # Icons */}
-          <div className="flex h-[36px] flex-1 items-center rounded-full border border-black/[0.04] bg-[#F5F5F5] pr-2 pl-3.5">
+          {/* Floating Rounded Pill Input ('메시지 입력' + Smile, #, Voice Waveform / Send) */}
+          <div
+            className="flex h-[40px] flex-1 items-center rounded-full border border-white/65 pr-2 pl-4 shadow-[0_2px_10px_rgba(0,0,0,0.06)] backdrop-blur-xl"
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.78)" }}
+          >
             <input
               type="text"
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="메시지"
-              className="w-full bg-transparent text-[15px] text-[#111111] placeholder:text-[#9CA3AF] focus:outline-none"
+              placeholder="메시지 입력"
+              className="w-full bg-transparent text-[15px] text-[#111111] placeholder:text-[#6B7682] focus:outline-none"
             />
-            <div className="ml-1 flex shrink-0 items-center gap-[4px] text-[#6B7280]">
+            <div className="ml-1 flex shrink-0 items-center gap-[4px] text-[#374151]">
               <button
                 type="button"
                 onClick={() => setShowEmojiBar((v) => !v)}
                 aria-label="이모티콘"
-                className="flex h-[26px] w-[26px] items-center justify-center rounded-full transition-colors hover:text-[#111111]"
+                className="flex h-[28px] w-[26px] items-center justify-center rounded-full transition-opacity hover:opacity-70"
               >
-                <Smile className="h-[19px] w-[19px]" strokeWidth={1.75} />
+                <Smile className="h-[19px] w-[19px]" strokeWidth={1.8} />
               </button>
               <button
                 type="button"
                 aria-label="샵검색"
-                className="flex h-[26px] w-[26px] items-center justify-center rounded-full transition-colors hover:text-[#111111]"
+                className="flex h-[28px] w-[26px] items-center justify-center rounded-full transition-opacity hover:opacity-70"
               >
-                <Hash className="h-[18px] w-[18px]" strokeWidth={1.85} />
+                <Hash className="h-[18px] w-[18px]" strokeWidth={1.9} />
               </button>
+              {draftText.trim() ? (
+                <button
+                  type="button"
+                  onClick={handleSend}
+                  aria-label="메시지 보내기"
+                  className="ml-0.5 flex h-[28px] w-[28px] items-center justify-center rounded-full bg-[#FEE500] text-[#111111] transition-transform active:scale-95"
+                >
+                  <ArrowUp className="h-[16px] w-[16px]" strokeWidth={2.3} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="음성 메시지"
+                  className="flex h-[28px] w-[26px] items-center justify-center rounded-full transition-opacity hover:opacity-70"
+                >
+                  <AudioLines className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                </button>
+              )}
             </div>
           </div>
-
-          {/* Right Microphone (when empty) / Yellow #FEE500 Send Button (when text entered) */}
-          {draftText.trim() ? (
-            <button
-              type="button"
-              onClick={handleSend}
-              aria-label="메시지 보내기"
-              className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#FEE500] text-[#111111] transition-transform active:scale-95"
-            >
-              <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.2} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              aria-label="음성 메시지"
-              className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[#6B7280] transition-colors hover:bg-slate-100 hover:text-[#111111]"
-            >
-              <Mic className="h-[20px] w-[20px]" strokeWidth={1.85} />
-            </button>
-          )}
         </div>
 
         {/* iOS Home Indicator */}
@@ -843,6 +1056,58 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
           <div className="h-[4.5px] w-[134px] rounded-full bg-black/85" />
         </div>
       </footer>
+
+      {/* Hidden file inputs for floating toolbar attachments */}
+      <input
+        type="file"
+        ref={photoInputRef}
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (!file || !activeUploadMsgId) return;
+          const reader = new FileReader();
+          reader.onload = (evt) => {
+            const result = evt.target?.result as string;
+            if (result) {
+              onUpdateMessage(activeUploadMsgId, {
+                type: "image",
+                imageUrl: result,
+                text: "",
+              });
+            }
+            setActiveUploadMsgId(null);
+          };
+          reader.readAsDataURL(file);
+          e.target.value = "";
+        }}
+      />
+      <input
+        type="file"
+        ref={fileUploadInputRef}
+        accept="*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (!file || !activeUploadMsgId) return;
+          const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+          const fileSizeStr = `${sizeMb} MB`;
+          const reader = new FileReader();
+          reader.onload = (evt) => {
+            const result = evt.target?.result as string;
+            onUpdateMessage(activeUploadMsgId, {
+              type: "file",
+              fileName: file.name,
+              fileSize: fileSizeStr,
+              fileUrl: result || "",
+              text: "",
+            });
+            setActiveUploadMsgId(null);
+          };
+          reader.readAsDataURL(file);
+          e.target.value = "";
+        }}
+      />
     </div>
   );
 };

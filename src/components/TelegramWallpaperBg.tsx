@@ -106,8 +106,15 @@ export const TelegramWallpaperBg: React.FC<TelegramWallpaperBgProps> = ({
   // Since mirroredUrl is twice as tall (h * 2), we double the background-size height proportionally
   const bgSizeCss = `${zoomPercent}% ${zoomPercent * 2}%`;
 
+  const effectiveOverlay = activeTheme === "dark" ? 0.12 : overlayOpacity;
+
   return (
     <div
+      data-wallpaper-type="telegram"
+      data-wallpaper-url={activeUrl}
+      data-wallpaper-theme={activeTheme}
+      data-wallpaper-zoom={zoomPercent}
+      data-wallpaper-overlay={effectiveOverlay}
       className="pointer-events-none absolute inset-0 overflow-hidden"
       style={{
         backgroundColor: activeTheme === "dark" ? "#18222D" : "#C8DAB8",

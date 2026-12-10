@@ -28,6 +28,7 @@ import type {
   ChatMessage,
   ReadStatus,
   RecordingConfig,
+  ScrollModeType,
   ScrollSpeedPreset,
   SenderType,
   VideoAnimationMode,
@@ -252,7 +253,12 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onChangeConfig({ platform: "kakaotalk" })}
+              onClick={() =>
+                onChangeConfig({
+                  platform: "kakaotalk",
+                  ...(config.kakaoUnreadCount ? {} : { kakaoUnreadCount: "999" }),
+                })
+              }
               className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold whitespace-nowrap transition-all ${
                 config.platform === "kakaotalk"
                   ? "bg-[#FEE500] text-[#111111] shadow-xs"
@@ -285,8 +291,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             <button
               type="button"
               onClick={isRecording ? onStopRecording : onStartRecording}
-              disabled={isCapturing && !isRecording}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-[12.5px] font-semibold text-white transition-colors disabled:opacity-60 ${
+              disabled={(isCapturing && !isRecording) || isPreviewing}
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-[12px] font-semibold text-white transition-colors disabled:opacity-60 ${
                 isRecording
                   ? "bg-rose-600 hover:bg-rose-700"
                   : "bg-[#E11D48] hover:bg-[#BE123C]"
@@ -294,14 +300,14 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             >
               {isRecording ? (
                 <>
-                  <Square className="h-3.5 w-3.5 fill-current" />
-                  <span className="tabular-nums">
-                    중지 ({recordingElapsed.toFixed(0)}s)
+                  <Square className="h-3.5 w-3.5 fill-current shrink-0" />
+                  <span className="truncate tabular-nums">
+                    녹화 중지 및 저장 ({recordingElapsed.toFixed(0)}s)
                   </span>
                 </>
               ) : (
                 <>
-                  <span className="h-2.5 w-2.5 rounded-full bg-white shadow-xs" />
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-white shadow-xs" />
                   <span>화면 녹화 저장</span>
                 </>
               )}
@@ -350,7 +356,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   onChange={(e) =>
                     onChangeConfig({ kakaoUnreadCount: e.target.value })
                   }
-                  placeholder="예: 3 (비우면 숨김)"
+                  placeholder="예: 999 (비우면 숨김)"
                   className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -666,36 +672,87 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             </div>
 
             {recConfig.animationMode === "scroll" ? (
-              <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <span className="text-[11.5px] font-medium text-slate-700">
-                  스크롤 속도
-                </span>
-                <div className="flex gap-1">
-                  {(
-                    [
-                      { id: "slow", label: "느리게" },
-                      { id: "normal", label: "보통" },
-                      { id: "fast", label: "빠르게" },
-                    ] as const
-                  ).map((sp) => (
-                    <button
-                      key={sp.id}
-                      type="button"
-                      onClick={() =>
-                        updateRecConfig({
-                          scrollSpeed: sp.id as ScrollSpeedPreset,
-                        })
-                      }
-                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        recConfig.scrollSpeed === sp.id
-                          ? "bg-[#007AFF] text-white"
-                          : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
-                      }`}
-                    >
-                      {sp.label}
-                    </button>
-                  ))}
+              <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11.5px] font-medium text-slate-700">
+                    스크롤 방식
+                  </span>
+                  <div className="flex gap-1">
+                    {(
+                      [
+                        { id: "manual", label: "수동 마우스 스크롤" },
+                        { id: "auto", label: "자동 스크롤" },
+                      ] as const
+                    ).map((sm) => {
+                      const active =
+                        (recConfig.scrollMode || "manual") === sm.id;
+                      return (
+                        <button
+                          key={sm.id}
+                          type="button"
+                          onClick={() =>
+                            updateRecConfig({
+                              scrollMode: sm.id as ScrollModeType,
+                            })
+                          }
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                            active
+                              ? "bg-[#007AFF] text-white"
+                              : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          {sm.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+
+                {(recConfig.scrollMode || "manual") === "manual" ? (
+                  <p className="text-[11px] leading-snug text-slate-600">
+                    녹화 시작 후 오른쪽 스마트폰 화면 위에서{" "}
+                    <strong className="font-semibold text-slate-800">
+                      마우스 휠이나 드래그로 위·아래 스크롤
+                    </strong>
+                    하면 움직임이 그대로 녹화됩니다. 완료 시{" "}
+                    <strong className="font-semibold text-rose-600">
+                      녹화 중지
+                    </strong>
+                    를 누르면 저장됩니다.
+                  </p>
+                ) : (
+                  <div className="flex items-center justify-between border-t border-slate-200/80 pt-2">
+                    <span className="text-[11.5px] font-medium text-slate-700">
+                      자동 스크롤 속도
+                    </span>
+                    <div className="flex gap-1">
+                      {(
+                        [
+                          { id: "slow", label: "느리게" },
+                          { id: "normal", label: "보통" },
+                          { id: "fast", label: "빠르게" },
+                        ] as const
+                      ).map((sp) => (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          onClick={() =>
+                            updateRecConfig({
+                              scrollSpeed: sp.id as ScrollSpeedPreset,
+                            })
+                          }
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                            recConfig.scrollSpeed === sp.id
+                              ? "bg-[#007AFF] text-white"
+                              : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          {sp.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
@@ -748,15 +805,16 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               }
               className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11.5px] font-medium text-slate-800"
             >
-              <option value="auto">자동 (MP4 우선 / WebM)</option>
+              <option value="auto">자동 (WebM 호환 우선)</option>
               <option value="webm">WebM (고화질 VP9)</option>
+              <option value="mp4">MP4 (지원 브라우저)</option>
             </select>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              disabled={isRecording}
+              disabled={isRecording || (isCapturing && !isPreviewing)}
               onClick={isPreviewing ? onStopPreview : onStartPreview}
               className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
             >
@@ -768,7 +826,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               ) : (
                 <>
                   <Play className="h-3.5 w-3.5 fill-current text-[#007AFF]" />
-                  <span>연출 미리보기</span>
+                  <span>미리보기</span>
                 </>
               )}
             </button>
@@ -776,7 +834,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             <button
               type="button"
               onClick={isRecording ? onStopRecording : onStartRecording}
-              disabled={isCapturing && !isRecording}
+              disabled={(isCapturing && !isRecording) || isPreviewing}
               className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[12px] font-semibold text-white transition-colors disabled:opacity-60 ${
                 isRecording
                   ? "bg-rose-600 hover:bg-rose-700"
@@ -785,14 +843,14 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             >
               {isRecording ? (
                 <>
-                  <Square className="h-3.5 w-3.5 fill-current" />
-                  <span className="tabular-nums">
-                    녹화 중지 ({recordingElapsed.toFixed(0)}s)
+                  <Square className="h-3.5 w-3.5 fill-current shrink-0" />
+                  <span className="truncate tabular-nums">
+                    녹화 중지 및 저장 ({recordingElapsed.toFixed(0)}s)
                   </span>
                 </>
               ) : (
                 <>
-                  <span className="h-2.5 w-2.5 rounded-full bg-white" />
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-white" />
                   <span>화면 녹화 저장</span>
                 </>
               )}
@@ -1050,7 +1108,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       onClick={() =>
                         onChangeConfig({ avatarUrl: DEFAULT_AVATAR_KIM })
                       }
-                      className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[11px] text-slate-700 hover:bg-slate-100"
+                      className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-2 text-[11px] text-slate-700 hover:bg-slate-100"
                     >
                       기본 1
                     </button>
@@ -1059,9 +1117,16 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       onClick={() =>
                         onChangeConfig({ avatarUrl: DEFAULT_AVATAR_CASUAL })
                       }
-                      className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[11px] text-slate-700 hover:bg-slate-100"
+                      className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-2 text-[11px] text-slate-700 hover:bg-slate-100"
                     >
                       기본 2
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeConfig({ avatarUrl: "" })}
+                      className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-2 text-[11px] text-slate-700 hover:bg-slate-100"
+                    >
+                      실루엣
                     </button>
                   </div>
                 </div>
