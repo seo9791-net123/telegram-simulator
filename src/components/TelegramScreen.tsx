@@ -9,6 +9,7 @@ import {
   Check,
   X,
   ArrowLeftRight,
+  FileText,
 } from "lucide-react";
 import type { ChatConfig, ChatMessage, ReadStatus, SenderType } from "../types";
 import { TelegramWallpaperBg, DEFAULT_TELEGRAM_PRESETS } from "./TelegramWallpaperBg";
@@ -28,6 +29,7 @@ interface TelegramScreenProps {
   onQuickSendMessage: (text: string, sender?: SenderType) => void;
   onQuickImageAttach?: (file: File) => void;
   scrollResetTrigger?: number;
+  visibleMessageCount?: number;
   screenRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -206,6 +208,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
   onQuickSendMessage,
   onQuickImageAttach,
   scrollResetTrigger = 0,
+  visibleMessageCount,
   screenRef,
 }) => {
   const [draftText, setDraftText] = useState("");
@@ -215,7 +218,10 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [activeUploadMsgId, setActiveUploadMsgId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const fileUploadInputRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -295,16 +301,21 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
       }`}
     >
       {/* Background Layer (full-bleed behind floating glass header & footer) */}
-      <TelegramWallpaperBg
-        wallpaperId={config.wallpaperId || "wp-1"}
-        customBackgroundUrl={config.customBackgroundUrl}
-        customPresets={config.customPresets || {}}
-        wallpaperZoom={config.wallpaperZoom ?? 100}
-        overlayOpacity={config.wallpaperOverlay ?? 0.22}
-      />
+      <div data-rec-part="bg" className="pointer-events-none absolute inset-0">
+        <TelegramWallpaperBg
+          wallpaperId={config.wallpaperId || "wp-1"}
+          customBackgroundUrl={config.customBackgroundUrl}
+          customPresets={config.customPresets || {}}
+          wallpaperZoom={config.wallpaperZoom ?? 100}
+          overlayOpacity={config.wallpaperOverlay ?? 0.22}
+        />
+      </div>
 
       {/* Top Overlay: Soft Liquid-Glass Scrim + iOS Status Bar + Floating Header Pills */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-20">
+      <header
+        data-rec-part="header"
+        className="pointer-events-none absolute inset-x-0 top-0 z-20"
+      >
         {/* Soft top blur fade behind floating pills */}
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-[108px]"
@@ -494,8 +505,9 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
       {/* Scrollable Chat Message Feed (scrolls behind floating header & footer) */}
       <main
         ref={mainScrollRef}
+        data-rec-part="feed"
         onScroll={handleFeedScroll}
-        className="no-scrollbar relative z-10 h-full overflow-y-auto px-[10px] pt-[102px] pb-[78px]"
+        className="no-scrollbar relative z-10 h-full overflow-y-auto"
         onClick={() => {
           if (showAdminUi) {
             onSelectMessage(null);
@@ -503,63 +515,77 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
           }
         }}
       >
-        {/* Translucent Olive-Green Date Divider Pill */}
-        <div className="mb-3 flex justify-center">
-          <span
-            className="rounded-full px-3 py-[3px] text-[12px] font-medium text-white backdrop-blur-sm"
-            style={{ backgroundColor: "rgba(105, 129, 89, 0.62)" }}
+        <div
+          data-rec-part="feed-content"
+          className="relative pt-[102px] pb-[78px]"
+        >
+          {/* Translucent Olive-Green Date Divider Pill */}
+          <div
+            data-rec-part="date-pill"
+            className="mb-3 flex justify-center px-[10px]"
           >
-            {config.dateLabel || "10월 3일"}
-          </span>
-        </div>
+            <span
+              className="rounded-full px-3 py-[3px] text-[12px] font-medium text-white backdrop-blur-sm"
+              style={{ backgroundColor: "rgba(105, 129, 89, 0.62)" }}
+            >
+              {config.dateLabel || "10월 3일"}
+            </span>
+          </div>
 
-        <div className="flex flex-col">
-          {messages.map((msg, idx) => {
-            const prev = idx > 0 ? messages[idx - 1] : null;
-            const next = idx < messages.length - 1 ? messages[idx + 1] : null;
-            const isSameAsPrev = prev?.sender === msg.sender;
-            const isLastInGroup = next?.sender !== msg.sender;
-            const isMe = msg.sender === "me";
-            const isSelected = showAdminUi && selectedMessageId === msg.id;
-            const isInlineEditing = showAdminUi && inlineEditingId === msg.id;
+          <div className="flex flex-col">
+            {(visibleMessageCount !== undefined
+              ? messages.slice(0, visibleMessageCount)
+              : messages
+            ).map((msg, idx, displayedList) => {
+              const prev = idx > 0 ? displayedList[idx - 1] : null;
+              const next =
+                idx < displayedList.length - 1 ? displayedList[idx + 1] : null;
+              const isSameAsPrev = prev?.sender === msg.sender;
+              const isLastInGroup = next?.sender !== msg.sender;
+              const isMe = msg.sender === "me";
+              const isSelected = showAdminUi && selectedMessageId === msg.id;
+              const isInlineEditing = showAdminUi && inlineEditingId === msg.id;
 
-            return (
-              <div
-                key={msg.id}
-                draggable={showAdminUi && !isInlineEditing}
-                onDragStart={() => setDragIndex(idx)}
-                onDragOver={(e) => {
-                  if (!showAdminUi) return;
-                  e.preventDefault();
-                  setDragOverIndex(idx);
-                }}
-                onDragLeave={() => setDragOverIndex(null)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (dragIndex !== null && dragIndex !== idx) {
-                    onReorderMessages(dragIndex, idx);
-                  }
-                  setDragIndex(null);
-                  setDragOverIndex(null);
-                }}
-                onDragEnd={() => {
-                  setDragIndex(null);
-                  setDragOverIndex(null);
-                }}
-                onClick={(e) => {
-                  if (!showAdminUi) return;
-                  e.stopPropagation();
-                  onSelectMessage(msg.id);
-                  setInlineEditingId(msg.id);
-                }}
-                className={`group relative flex flex-col ${
-                  isMe ? "items-end" : "items-start"
-                } ${isSameAsPrev ? "mt-[2.5px]" : "mt-[9px]"} ${
-                  dragOverIndex === idx
-                    ? "ring-2 ring-[#007AFF]/50 rounded-xl"
-                    : ""
-                }`}
-              >
+              return (
+                <div
+                  key={msg.id}
+                  data-rec-msg-index={idx}
+                  draggable={showAdminUi && !isInlineEditing}
+                  onDragStart={() => setDragIndex(idx)}
+                  onDragOver={(e) => {
+                    if (!showAdminUi) return;
+                    e.preventDefault();
+                    setDragOverIndex(idx);
+                  }}
+                  onDragLeave={() => setDragOverIndex(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragIndex !== null && dragIndex !== idx) {
+                      onReorderMessages(dragIndex, idx);
+                    }
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onClick={(e) => {
+                    if (!showAdminUi) return;
+                    e.stopPropagation();
+                    onSelectMessage(msg.id);
+                    setInlineEditingId(msg.id);
+                  }}
+                  className={`group relative flex flex-col px-[10px] ${
+                    isMe ? "items-end" : "items-start"
+                  } ${isSameAsPrev ? "mt-[2.5px]" : "mt-[9px]"} ${
+                    visibleMessageCount !== undefined ? "animate-chat-pop" : ""
+                  } ${
+                    dragOverIndex === idx
+                      ? "ring-2 ring-[#007AFF]/50 rounded-xl"
+                      : ""
+                  }`}
+                >
                 {/* Admin Hover Quick Toolbar */}
                 {showAdminUi && !isInlineEditing && (
                   <div
@@ -614,6 +640,30 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                       className="rounded p-1 hover:bg-white/15"
                     >
                       <Plus className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      title="사진 첨부"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveUploadMsgId(msg.id);
+                        photoInputRef.current?.click();
+                      }}
+                      className="rounded px-1.5 py-1 text-[12px] leading-none hover:bg-white/15"
+                    >
+                      📷
+                    </button>
+                    <button
+                      type="button"
+                      title="파일 첨부"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveUploadMsgId(msg.id);
+                        fileUploadInputRef.current?.click();
+                      }}
+                      className="rounded px-1.5 py-1 text-[12px] leading-none hover:bg-white/15"
+                    >
+                      📎
                     </button>
                     <button
                       type="button"
@@ -707,18 +757,10 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                       isMe
                         ? `${
                             isDarkTheme ? "bg-[#2B5278] text-white" : "bg-[#E1FFC7] text-black"
-                          } ${
-                            isLastInGroup
-                              ? "rounded-[17px] rounded-br-[4px]"
-                              : "rounded-[17px]"
-                          }`
+                          } rounded-[18px]`
                         : `${
                             isDarkTheme ? "bg-[#18222D] text-white border border-white/10" : "bg-[#FFFFFF] text-black"
-                          } ${
-                            isLastInGroup
-                              ? "rounded-[17px] rounded-bl-[4px]"
-                              : "rounded-[17px]"
-                          }`
+                          } rounded-[18px]`
                     } ${
                       msg.type === "image" && msg.imageUrl
                         ? "p-[3px]"
@@ -768,13 +810,65 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                           </span>
                         )}
                       </div>
+                    ) : msg.type === "file" ? (
+                      /* Document / File Attachment Message */
+                      <div className="flex flex-col">
+                        <div className="flex items-center gap-3 pr-2 py-1">
+                          <div
+                            className={`flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full shadow-xs ${
+                              isMe
+                                ? "bg-[#3372B0] text-white"
+                                : "bg-[#2B96E8] text-white"
+                            }`}
+                          >
+                            <FileText className="h-[22px] w-[22px]" strokeWidth={1.8} />
+                          </div>
+                          <div className="flex min-w-0 flex-1 flex-col">
+                            <span className={`truncate text-[14.5px] font-semibold tracking-[-0.01em] ${isDarkTheme ? "text-white" : "text-black"}`}>
+                              {msg.fileName || "문서파일.pdf"}
+                            </span>
+                            <span className={`text-[12px] leading-tight ${isDarkTheme ? "text-slate-300" : "text-slate-500"}`}>
+                              {msg.fileSize || "1.4 MB"}
+                            </span>
+                          </div>
+                        </div>
+
+                        {msg.text ? (
+                          <div className={`px-[2px] pt-[6px] pb-[2px] text-[15px] leading-[1.34] tracking-[-0.01em] ${isDarkTheme ? "text-white" : "text-black"}`}>
+                            <span>{msg.text}</span>
+                            <span
+                              className={`float-right mt-[4px] ml-[8px] inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
+                                isMe ? (isDarkTheme ? "text-[#65BA65]" : "text-[#4FAE4E]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E959C]")
+                              }`}
+                            >
+                              <span>{msg.time}</span>
+                              {isMe && (
+                                <TelegramCheckIcon status={msg.readStatus} />
+                              )}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="mt-1 flex justify-end">
+                            <span
+                              className={`inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
+                                isMe ? (isDarkTheme ? "text-[#65BA65]" : "text-[#4FAE4E]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E959C]")
+                              }`}
+                            >
+                              <span>{msg.time}</span>
+                              {isMe && (
+                                <TelegramCheckIcon status={msg.readStatus} />
+                              )}
+                            </span>
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       /* Standard Text Message with Inline/Bottom-Right Timestamp */
                       <div className={`text-[15px] leading-[1.34] tracking-[-0.012em] whitespace-pre-wrap ${isDarkTheme ? "text-white" : "text-black"}`}>
                         <span>{msg.text}</span>
                         <span
                           className={`float-right mt-[5px] ml-[7px] inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
-                            isMe ? "text-[#4FAE4E]" : "text-[#8E959C]"
+                            isMe ? (isDarkTheme ? "text-[#65BA65]" : "text-[#4FAE4E]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E959C]")
                           }`}
                         >
                           <span>{msg.time}</span>
@@ -785,18 +879,19 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                       </div>
                     )}
 
-                    {/* Telegram Speech Tail SVG (only on last bubble in consecutive group) */}
+                    {/* Telegram Speech Tail SVG (Exact requested paths) */}
                     {isLastInGroup && !isMe && (
                       <svg
-                        width="11"
+                        width="16"
                         height="16"
-                        viewBox="0 0 11 16"
+                        viewBox="0 0 16 16"
                         fill="none"
+                        xmlns="http://www.w3.org/2000/svg"
                         className="pointer-events-none absolute bottom-0 -left-[5px]"
                         aria-hidden="true"
                       >
                         <path
-                          d="M6 0C6 7.5 3.5 13 0 15.5C3.5 15.8 7.5 15 11 12.5V0H6Z"
+                          d="M16 16H0C3.5 14.8 5.5 11.5 5.5 6V0H16V16Z"
                           fill={isDarkTheme ? "#18222D" : "#FFFFFF"}
                         />
                       </svg>
@@ -804,15 +899,16 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
 
                     {isLastInGroup && isMe && (
                       <svg
-                        width="11"
+                        width="16"
                         height="16"
-                        viewBox="0 0 11 16"
+                        viewBox="0 0 16 16"
                         fill="none"
-                        className="pointer-events-none absolute right-[-5px] bottom-0"
+                        xmlns="http://www.w3.org/2000/svg"
+                        className="pointer-events-none absolute bottom-0 -right-[5px]"
                         aria-hidden="true"
                       >
                         <path
-                          d="M5 0C5 7.5 7.5 13 11 15.5C7.5 15.8 3.5 15 0 12.5V0H5Z"
+                          d="M0 16H16C12.5 14.8 10.5 11.5 10.5 6V0H0V16Z"
                           fill={isDarkTheme ? "#2B5278" : "#E1FFC7"}
                         />
                       </svg>
@@ -822,6 +918,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
               </div>
             );
           })}
+          </div>
         </div>
       </main>
 
@@ -875,6 +972,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
 
       {/* Bottom Input Bar (Transparent bar + frosted glass 40px floating pills) */}
       <footer
+        data-rec-part="footer"
         className={`absolute inset-x-0 bottom-0 z-20 bg-transparent px-[10px] pt-[6px] ${
           isCapturing
             ? "pb-[22px]"
@@ -968,6 +1066,58 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
           <div className="h-[4.5px] w-[134px] rounded-full bg-black/85" />
         </div>
       </footer>
+
+      {/* Hidden file inputs for floating toolbar attachments */}
+      <input
+        type="file"
+        ref={photoInputRef}
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (!file || !activeUploadMsgId) return;
+          const reader = new FileReader();
+          reader.onload = (evt) => {
+            const result = evt.target?.result as string;
+            if (result) {
+              onUpdateMessage(activeUploadMsgId, {
+                type: "image",
+                imageUrl: result,
+                text: "",
+              });
+            }
+            setActiveUploadMsgId(null);
+          };
+          reader.readAsDataURL(file);
+          e.target.value = "";
+        }}
+      />
+      <input
+        type="file"
+        ref={fileUploadInputRef}
+        accept="*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (!file || !activeUploadMsgId) return;
+          const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+          const fileSizeStr = `${sizeMb} MB`;
+          const reader = new FileReader();
+          reader.onload = (evt) => {
+            const result = evt.target?.result as string;
+            onUpdateMessage(activeUploadMsgId, {
+              type: "file",
+              fileName: file.name,
+              fileSize: fileSizeStr,
+              fileUrl: result || "",
+              text: "",
+            });
+            setActiveUploadMsgId(null);
+          };
+          reader.readAsDataURL(file);
+          e.target.value = "";
+        }}
+      />
     </div>
   );
 };

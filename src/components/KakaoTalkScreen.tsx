@@ -37,6 +37,7 @@ interface KakaoTalkScreenProps {
   onQuickSendMessage: (text: string, sender?: SenderType) => void;
   onQuickImageAttach?: (file: File) => void;
   scrollResetTrigger?: number;
+  visibleMessageCount?: number;
   screenRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -57,6 +58,7 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
   onQuickSendMessage,
   onQuickImageAttach,
   scrollResetTrigger = 0,
+  visibleMessageCount,
   screenRef,
 }) => {
   const [draftText, setDraftText] = useState("");
@@ -123,22 +125,25 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
       }`}
     >
       {/* Background Layer: Classic KakaoTalk #BACEE0 or Custom Uploaded Wallpaper */}
-      {config.customBackgroundUrl ? (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <img
-            src={config.customBackgroundUrl}
-            alt="Custom chat wallpaper"
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-black/5" />
-        </div>
-      ) : (
-        <div className="pointer-events-none absolute inset-0 bg-[#BACEE0]" />
-      )}
+      <div data-rec-part="bg" className="pointer-events-none absolute inset-0">
+        {config.customBackgroundUrl ? (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            <img
+              src={config.customBackgroundUrl}
+              alt="Custom chat wallpaper"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 bg-black/5" />
+          </div>
+        ) : (
+          <div className="pointer-events-none absolute inset-0 bg-[#BACEE0]" />
+        )}
+      </div>
 
       {/* Top Overlay: Clean Standard iOS Status Bar + KakaoTalk Header */}
       <header
+        data-rec-part="header"
         className="absolute inset-x-0 top-0 z-20"
         style={{
           backgroundColor: config.customBackgroundUrl
@@ -279,7 +284,8 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
       {/* Scrollable KakaoTalk Message Feed */}
       <main
         ref={mainScrollRef}
-        className="no-scrollbar relative z-10 h-full overflow-y-auto px-[12px] pt-[100px] pb-[78px]"
+        data-rec-part="feed"
+        className="no-scrollbar relative z-10 h-full overflow-y-auto"
         onClick={() => {
           if (showAdminUi) {
             onSelectMessage(null);
@@ -287,98 +293,112 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
           }
         }}
       >
-        {/* KakaoTalk Translucent Date Divider Pill */}
-        <div className="mb-3.5 flex justify-center">
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-[4px] text-[11.5px] font-normal text-white"
-            style={{ backgroundColor: "rgba(0, 0, 0, 0.15)" }}
+        <div
+          data-rec-part="feed-content"
+          className="relative pt-[100px] pb-[78px]"
+        >
+          {/* KakaoTalk Translucent Date Divider Pill */}
+          <div
+            data-rec-part="date-pill"
+            className="mb-3.5 flex justify-center px-[12px]"
           >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 14 14"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0 opacity-90"
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-[4px] text-[11.5px] font-normal text-white"
+              style={{ backgroundColor: "rgba(0, 0, 0, 0.15)" }}
             >
-              <rect
-                x="1.5"
-                y="2.5"
-                width="11"
-                height="9.5"
-                rx="1.8"
-                stroke="#FFFFFF"
-                strokeWidth="1.25"
-              />
-              <path
-                d="M1.5 5.5H12.5M4.5 1.3V3.2M9.5 1.3V3.2"
-                stroke="#FFFFFF"
-                strokeWidth="1.25"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span>{formatKakaoDateLabel(config.dateLabel)}</span>
-          </span>
-        </div>
-
-        <div className="flex flex-col">
-          {messages.map((msg, idx) => {
-            const prev = idx > 0 ? messages[idx - 1] : null;
-            const next = idx < messages.length - 1 ? messages[idx + 1] : null;
-            const formattedTime = formatKakaoTime(msg.time);
-            const isSameAsPrev = Boolean(
-              prev &&
-                prev.sender === msg.sender &&
-                formatKakaoTime(prev.time) === formattedTime,
-            );
-            const isFirstInGroup = !isSameAsPrev;
-            const isMe = msg.sender === "me";
-            const hideTimeSameMinute = Boolean(
-              next &&
-                next.sender === msg.sender &&
-                formatKakaoTime(next.time) === formattedTime,
-            );
-            const isUnread = msg.readStatus === "sent";
-            const isSelected = showAdminUi && selectedMessageId === msg.id;
-            const isInlineEditing = showAdminUi && inlineEditingId === msg.id;
-
-            return (
-              <div
-                key={msg.id}
-                draggable={showAdminUi && !isInlineEditing}
-                onDragStart={() => setDragIndex(idx)}
-                onDragOver={(e) => {
-                  if (!showAdminUi) return;
-                  e.preventDefault();
-                  setDragOverIndex(idx);
-                }}
-                onDragLeave={() => setDragOverIndex(null)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (dragIndex !== null && dragIndex !== idx) {
-                    onReorderMessages(dragIndex, idx);
-                  }
-                  setDragIndex(null);
-                  setDragOverIndex(null);
-                }}
-                onDragEnd={() => {
-                  setDragIndex(null);
-                  setDragOverIndex(null);
-                }}
-                onClick={(e) => {
-                  if (!showAdminUi) return;
-                  e.stopPropagation();
-                  onSelectMessage(msg.id);
-                  setInlineEditingId(msg.id);
-                }}
-                className={`group relative flex flex-col ${
-                  isMe ? "items-end" : "items-start"
-                } ${isSameAsPrev ? "mt-[5px]" : "mt-[11px]"} ${
-                  dragOverIndex === idx
-                    ? "rounded-xl ring-2 ring-[#007AFF]/50"
-                    : ""
-                }`}
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 14 14"
+                fill="none"
+                aria-hidden="true"
+                className="shrink-0 opacity-90"
               >
+                <rect
+                  x="1.5"
+                  y="2.5"
+                  width="11"
+                  height="9.5"
+                  rx="1.8"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.25"
+                />
+                <path
+                  d="M1.5 5.5H12.5M4.5 1.3V3.2M9.5 1.3V3.2"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.25"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span>{formatKakaoDateLabel(config.dateLabel)}</span>
+            </span>
+          </div>
+
+          <div className="flex flex-col">
+            {(visibleMessageCount !== undefined
+              ? messages.slice(0, visibleMessageCount)
+              : messages
+            ).map((msg, idx, displayedList) => {
+              const prev = idx > 0 ? displayedList[idx - 1] : null;
+              const next =
+                idx < displayedList.length - 1 ? displayedList[idx + 1] : null;
+              const formattedTime = formatKakaoTime(msg.time);
+              const isSameAsPrev = Boolean(
+                prev &&
+                  prev.sender === msg.sender &&
+                  formatKakaoTime(prev.time) === formattedTime,
+              );
+              const isFirstInGroup = !isSameAsPrev;
+              const isMe = msg.sender === "me";
+              const hideTimeSameMinute = Boolean(
+                next &&
+                  next.sender === msg.sender &&
+                  formatKakaoTime(next.time) === formattedTime,
+              );
+              const isUnread = msg.readStatus === "sent";
+              const isSelected = showAdminUi && selectedMessageId === msg.id;
+              const isInlineEditing = showAdminUi && inlineEditingId === msg.id;
+
+              return (
+                <div
+                  key={msg.id}
+                  data-rec-msg-index={idx}
+                  draggable={showAdminUi && !isInlineEditing}
+                  onDragStart={() => setDragIndex(idx)}
+                  onDragOver={(e) => {
+                    if (!showAdminUi) return;
+                    e.preventDefault();
+                    setDragOverIndex(idx);
+                  }}
+                  onDragLeave={() => setDragOverIndex(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragIndex !== null && dragIndex !== idx) {
+                      onReorderMessages(dragIndex, idx);
+                    }
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onClick={(e) => {
+                    if (!showAdminUi) return;
+                    e.stopPropagation();
+                    onSelectMessage(msg.id);
+                    setInlineEditingId(msg.id);
+                  }}
+                  className={`group relative flex flex-col px-[12px] ${
+                    isMe ? "items-end" : "items-start"
+                  } ${isSameAsPrev ? "mt-[5px]" : "mt-[11px]"} ${
+                    visibleMessageCount !== undefined ? "animate-chat-pop" : ""
+                  } ${
+                    dragOverIndex === idx
+                      ? "rounded-xl ring-2 ring-[#007AFF]/50"
+                      : ""
+                  }`}
+                >
                 {/* Admin Hover Quick Toolbar */}
                 {showAdminUi && !isInlineEditing && (
                   <div
@@ -721,6 +741,7 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
               </div>
             );
           })}
+          </div>
         </div>
       </main>
 
@@ -742,6 +763,7 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
 
       {/* Bottom KakaoTalk White Input Bar */}
       <footer
+        data-rec-part="footer"
         className={`absolute inset-x-0 bottom-0 z-20 border-t border-black/[0.06] bg-[#FFFFFF] px-[10px] pt-[7px] ${
           isCapturing
             ? "pb-[22px]"

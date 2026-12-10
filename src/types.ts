@@ -3,13 +3,38 @@ export type SenderType = "me" | "other";
 export type ReadStatus = "none" | "sent" | "read";
 export type AgeGroup = "10대" | "20대" | "30대" | "40대" | "50대 이상";
 export type BurstMode = "single" | "natural" | "chatty";
+export type VideoAnimationMode = "scroll" | "realtime";
+export type VideoTransitionType = "slide" | "instant";
+export type ScrollSpeedPreset = "slow" | "normal" | "fast";
+
+export interface RecordingConfig {
+  includeIntro: boolean;
+  transitionTime: number;
+  transitionType: VideoTransitionType;
+  animationMode: VideoAnimationMode;
+  scrollSpeed: ScrollSpeedPreset;
+  messageInterval: number;
+}
+
+export const DEFAULT_RECORDING_CONFIG: RecordingConfig = {
+  includeIntro: true,
+  transitionTime: 4.5,
+  transitionType: "slide",
+  animationMode: "scroll",
+  scrollSpeed: "normal",
+  messageInterval: 0.8,
+};
 
 export interface ChatMessage {
   id: string;
   sender: SenderType;
-  type: "text" | "image";
+  type: "text" | "image" | "file";
   text: string;
   imageUrl?: string;
+  fileUrl?: string;
+  fileName?: string;
+  fileSize?: string;
+  fileType?: string;
   time: string;
   readStatus: ReadStatus;
 }
@@ -34,6 +59,7 @@ export interface ChatConfig {
   topic: string;
   tone: string;
   burstMode?: BurstMode;
+  recordingConfig?: RecordingConfig;
 }
 
 export const DEFAULT_AVATAR_KIM =
@@ -61,6 +87,7 @@ export const DEFAULT_CONFIG: ChatConfig = {
   topic: "12/8 57팀 단체 예약 일정 및 인원 최종 확인",
   tone: "비즈니스",
   burstMode: "natural",
+  recordingConfig: DEFAULT_RECORDING_CONFIG,
 };
 
 export function formatKakaoTime(rawTime: string): string {

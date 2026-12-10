@@ -5,13 +5,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { domToPng } from "modern-screenshot";
-import { Camera, PanelLeftOpen, Unlock } from "lucide-react";
+import {
+  Camera,
+  PanelLeftOpen,
+  Play,
+  Square,
+  Unlock,
+} from "lucide-react";
 import { ControlPanel } from "./components/ControlPanel";
 import { TelegramScreen } from "./components/TelegramScreen";
 import { KakaoTalkScreen } from "./components/KakaoTalkScreen";
 import {
   DEFAULT_CONFIG,
   DEFAULT_MESSAGES,
+  DEFAULT_RECORDING_CONFIG,
   type ChatConfig,
   type ChatMessage,
   type SenderType,
@@ -22,6 +29,20 @@ import {
   persistSimulatorState,
   uploadSimulatorImage,
 } from "./lib/storageService";
+import {
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  computeTimelineDurations,
+  drawChatCompositeFrame,
+  drawVideoCover,
+  easeInOutQuad,
+  easeOutCubic,
+  getBestSupportedMimeType,
+  PHONE_HEIGHT,
+  PHONE_WIDTH,
+  prepareChatSceneSnapshots,
+  type VideoFormatPreference,
+} from "./lib/videoRecorder";
 
 export default function App() {
   const [config, setConfig] = useState<ChatConfig>(DEFAULT_CONFIG);
@@ -51,7 +72,26 @@ export default function App() {
   const [captureNotice, setCaptureNotice] = useState<string | null>(null);
   const [scrollResetTrigger, setScrollResetTrigger] = useState(0);
 
+  // Video Recording & Intro Video state
+  const [introVideoUrl, setIntroVideoUrl] = useState<string | null>(null);
+  const [introVideoName, setIntroVideoName] = useState<string | null>(null);
+  const [introVideoDuration, setIntroVideoDuration] = useState<number>(0);
+  const [videoFormat, setVideoFormat] =
+    useState<VideoFormatPreference>("auto");
+  const [isRecording, setIsRecording] = useState(false);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [isPlaybackOverlayVisible, setIsPlaybackOverlayVisible] =
+    useState(false);
+  const [recordingElapsed, setRecordingElapsed] = useState(0);
+  const [recordingTotal, setRecordingTotal] = useState(0);
+  const [recordingPhaseLabel, setRecordingPhaseLabel] = useState("");
+
   const screenRef = useRef<HTMLDivElement | null>(null);
+  const playbackCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const introVideoRef = useRef<HTMLVideoElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const cancelPlaybackRef = useRef(false);
   const isAdmin = Boolean(adminToken);
 
   // Fit desktop iPhone bezel cleanly inside compact laptop viewport heights
@@ -61,7 +101,7 @@ export default function App() {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       if (vw >= 640) {
-        setDesktopScale(Math.min(1, Math.max(0.72, (vh - 40) / 866)));
+        setDesktopScale(Math.min(1, Math.max(0.68, (vh - 104) / 866)));
       } else {
         setDesktopScale(1);
       }
@@ -70,6 +110,15 @@ export default function App() {
     window.addEventListener("resize", updateScale);
     return () => window.removeEventListener("resize", updateScale);
   }, []);
+
+  // Revoke intro video object URL on unmount or change
+  useEffect(() => {
+    return () => {
+      if (introVideoUrl) {
+        URL.revokeObjectURL(introVideoUrl);
+      }
+    };
+  }, [introVideoUrl]);
 
   // Load initial state from browser IndexedDB / localStorage on mount
   useEffect(() => {
@@ -356,8 +405,373 @@ export default function App() {
     }
   }, [config.platform]);
 
+  const handleUploadIntroVideo = useCallback((file: File) => {
+    const url = URL.createObjectURL(file);
+    setIntroVideoUrl(url);
+    setIntroVideoName(file.name);
+    setIntroVideoDuration(0);
+    setConfig((prev) => ({
+      ...prev,
+      recordingConfig: {
+        ...DEFAULT_RECORDING_CONFIG,
+        ...(prev.recordingConfig || {}),
+        includeIntro: true,
+      },
+    }));
+  }, []);
+
+  const handleClearIntroVideo = useCallback(() => {
+    setIntroVideoUrl(null);
+    setIntroVideoName(null);
+    setIntroVideoDuration(0);
+  }, []);
+
+  const stopActivePlayback = useCallback(() => {
+    cancelPlaybackRef.current = true;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (introVideoRef.current) {
+      introVideoRef.current.pause();
+    }
+    if (
+      mediaRecorderRef.current &&
+      mediaRecorderRef.current.state !== "inactive"
+    ) {
+      mediaRecorderRef.current.stop();
+    } else {
+      setIsRecording(false);
+      setIsPreviewing(false);
+      setIsCapturing(false);
+      setIsPlaybackOverlayVisible(false);
+      setRecordingPhaseLabel("");
+    }
+  }, []);
+
+  const runPlaybackSequence = useCallback(
+    async (shouldRecord: boolean) => {
+      if (!screenRef.current || !playbackCanvasRef.current) return;
+      if (isRecording || isPreviewing) return;
+
+      cancelPlaybackRef.current = false;
+      setCaptureNotice(null);
+      setSelectedMessageId(null);
+      setIsCapturing(true);
+      if (shouldRecord) setIsRecording(true);
+      else setIsPreviewing(true);
+      setRecordingElapsed(0);
+      setRecordingPhaseLabel("화면 레이어 준비 중...");
+
+      const recConfig = {
+        ...DEFAULT_RECORDING_CONFIG,
+        ...(config.recordingConfig || {}),
+      };
+
+      try {
+        // Wait 2 animation frames so React strips admin UI outlines/toolbars cleanly
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        if (cancelPlaybackRef.current || !screenRef.current) {
+          throw new Error("CANCELLED");
+        }
+
+        const snapshots = await prepareChatSceneSnapshots(
+          screenRef.current,
+          recConfig.animationMode,
+        );
+        if (cancelPlaybackRef.current) {
+          throw new Error("CANCELLED");
+        }
+
+        const introEl = introVideoRef.current;
+        const hasIntro = Boolean(
+          introVideoUrl &&
+            recConfig.includeIntro &&
+            introEl &&
+            recConfig.transitionTime > 0,
+        );
+
+        if (hasIntro && introEl) {
+          if (Math.abs(introEl.currentTime) > 0.04) {
+            await new Promise<void>((resolve) => {
+              const onSeeked = () => {
+                introEl.removeEventListener("seeked", onSeeked);
+                resolve();
+              };
+              introEl.addEventListener("seeked", onSeeked);
+              introEl.currentTime = 0;
+              window.setTimeout(resolve, 400);
+            });
+          }
+          introEl.muted = true;
+        }
+
+        const timeline = computeTimelineDurations(
+          snapshots,
+          recConfig,
+          hasIntro,
+          introVideoDuration,
+        );
+        setRecordingTotal(timeline.totalDuration);
+
+        const canvas = playbackCanvasRef.current;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Canvas context unavailable");
+
+        // Paint initial frame before revealing overlay / starting MediaRecorder
+        if (hasIntro && introEl) {
+          drawVideoCover(ctx, introEl, CANVAS_WIDTH, CANVAS_HEIGHT);
+        } else {
+          drawChatCompositeFrame(ctx, snapshots, {
+            mode: recConfig.animationMode,
+            scrollY: 0,
+            visibleCount: recConfig.animationMode === "realtime" ? 0 : undefined,
+            chatElapsed: 0,
+          });
+        }
+
+        setIsPlaybackOverlayVisible(true);
+
+        let recorder: MediaRecorder | null = null;
+        const chunks: BlobPart[] = [];
+        let chosenFormat = getBestSupportedMimeType(videoFormat);
+
+        if (shouldRecord) {
+          const stream = canvas.captureStream(30);
+          try {
+            recorder = new MediaRecorder(stream, {
+              mimeType: chosenFormat.mimeType,
+              videoBitsPerSecond: 6_000_000,
+            });
+          } catch {
+            chosenFormat = { mimeType: "video/webm", extension: "webm" };
+            recorder = new MediaRecorder(stream);
+          }
+
+          recorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) {
+              chunks.push(ev.data);
+            }
+          };
+
+          recorder.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            mediaRecorderRef.current = null;
+            if (chunks.length > 0) {
+              const blob = new Blob(chunks, { type: chosenFormat.mimeType });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              const now = new Date();
+              const stamp = `${now.getFullYear()}${String(
+                now.getMonth() + 1,
+              ).padStart(2, "0")}${String(now.getDate()).padStart(
+                2,
+                "0",
+              )}-${String(now.getHours()).padStart(2, "0")}${String(
+                now.getMinutes(),
+              ).padStart(2, "0")}`;
+              const prefix =
+                config.platform === "kakaotalk" ? "kakaotalk" : "telegram";
+              link.download = `${prefix}-record-${stamp}.${chosenFormat.extension}`;
+              link.href = url;
+              link.click();
+              window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+              setCaptureNotice(
+                `화면 녹화 영상(${chosenFormat.extension.toUpperCase()})이 저장되었습니다.`,
+              );
+              window.setTimeout(() => setCaptureNotice(null), 3500);
+            }
+            setIsRecording(false);
+            setIsPreviewing(false);
+            setIsCapturing(false);
+            setIsPlaybackOverlayVisible(false);
+            setRecordingPhaseLabel("");
+          };
+
+          mediaRecorderRef.current = recorder;
+          recorder.start(200);
+        }
+
+        if (hasIntro && introEl) {
+          try {
+            await introEl.play();
+          } catch {
+            // Ignore autoplay restriction if already muted
+          }
+        }
+
+        const startMs = performance.now();
+        let introPausedAtTransition = false;
+        let realtimeScrollY = 0;
+
+        const tick = () => {
+          if (cancelPlaybackRef.current) {
+            if (introEl) introEl.pause();
+            if (recorder && recorder.state !== "inactive") {
+              recorder.stop();
+            } else {
+              setIsRecording(false);
+              setIsPreviewing(false);
+              setIsCapturing(false);
+              setIsPlaybackOverlayVisible(false);
+              setRecordingPhaseLabel("");
+            }
+            return;
+          }
+
+          const elapsed = (performance.now() - startMs) / 1000;
+          setRecordingElapsed(Math.min(elapsed, timeline.totalDuration));
+
+          if (hasIntro && introEl && elapsed < timeline.introDuration) {
+            setRecordingPhaseLabel("인트로 영상 재생 중");
+            drawVideoCover(ctx, introEl, CANVAS_WIDTH, CANVAS_HEIGHT);
+          } else if (
+            hasIntro &&
+            introEl &&
+            elapsed < timeline.introDuration + timeline.transitionDuration
+          ) {
+            if (!introPausedAtTransition) {
+              introEl.pause();
+              introPausedAtTransition = true;
+            }
+            setRecordingPhaseLabel("대화창으로 전환 중");
+            const t =
+              (elapsed - timeline.introDuration) / timeline.transitionDuration;
+            const ease = easeOutCubic(t);
+
+            // Outgoing intro screen slides left and dims slightly like iOS Push
+            ctx.save();
+            ctx.translate(-0.28 * ease * CANVAS_WIDTH, 0);
+            drawVideoCover(ctx, introEl, CANVAS_WIDTH, CANVAS_HEIGHT);
+            ctx.fillStyle = `rgba(0, 0, 0, ${0.22 * ease})`;
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            ctx.restore();
+
+            // Incoming virtual chat screen slides in from right
+            drawChatCompositeFrame(ctx, snapshots, {
+              mode: recConfig.animationMode,
+              scrollY: 0,
+              offsetX: (1 - ease) * PHONE_WIDTH,
+              visibleCount: recConfig.animationMode === "realtime" ? 0 : undefined,
+              chatElapsed: 0,
+            });
+          } else {
+            if (hasIntro && introEl && !introPausedAtTransition) {
+              introEl.pause();
+              introPausedAtTransition = true;
+            }
+
+            const chatElapsed =
+              elapsed - timeline.introDuration - timeline.transitionDuration;
+
+            if (recConfig.animationMode === "scroll") {
+              setRecordingPhaseLabel("대화 내용 스크롤 중");
+              const p =
+                (chatElapsed - timeline.preHold) / timeline.scrollDuration;
+              const scrollY = timeline.maxScroll * easeInOutQuad(p);
+              drawChatCompositeFrame(ctx, snapshots, {
+                mode: "scroll",
+                scrollY,
+                chatElapsed,
+              });
+            } else {
+              setRecordingPhaseLabel("실시간 대화 전송 연출 중");
+              const interval = Math.max(0.25, recConfig.messageInterval || 0.8);
+              const initialDelay = 0.35;
+              const visibleCount =
+                chatElapsed < initialDelay
+                  ? 0
+                  : Math.min(
+                      snapshots.msgItems.length,
+                      Math.floor((chatElapsed - initialDelay) / interval) + 1,
+                    );
+              const lastAppear =
+                initialDelay + Math.max(0, visibleCount - 1) * interval;
+              const lastMsgAge = chatElapsed - lastAppear;
+
+              let targetScrollY = 0;
+              if (visibleCount > 0) {
+                const lastItem = snapshots.msgItems[visibleCount - 1];
+                targetScrollY = Math.max(
+                  0,
+                  lastItem.y + lastItem.height + 78 - PHONE_HEIGHT,
+                );
+              }
+              realtimeScrollY += (targetScrollY - realtimeScrollY) * 0.16;
+
+              drawChatCompositeFrame(ctx, snapshots, {
+                mode: "realtime",
+                scrollY: realtimeScrollY,
+                visibleCount,
+                lastMsgAge,
+                chatElapsed,
+              });
+            }
+          }
+
+          if (elapsed >= timeline.totalDuration) {
+            if (introEl) introEl.pause();
+            if (recorder && recorder.state !== "inactive") {
+              recorder.stop();
+            } else {
+              setIsPreviewing(false);
+              setIsCapturing(false);
+              setIsPlaybackOverlayVisible(false);
+              setRecordingPhaseLabel("");
+            }
+            return;
+          }
+
+          rafRef.current = requestAnimationFrame(tick);
+        };
+
+        rafRef.current = requestAnimationFrame(tick);
+      } catch (err) {
+        if ((err as Error)?.message !== "CANCELLED") {
+          console.error("Video recording error:", err);
+          setCaptureNotice("화면 녹화 준비 중 오류가 발생했습니다.");
+          window.setTimeout(() => setCaptureNotice(null), 3500);
+        }
+        setIsRecording(false);
+        setIsPreviewing(false);
+        setIsCapturing(false);
+        setIsPlaybackOverlayVisible(false);
+        setRecordingPhaseLabel("");
+      }
+    },
+    [
+      config.platform,
+      config.recordingConfig,
+      introVideoDuration,
+      introVideoUrl,
+      isPreviewing,
+      isRecording,
+      videoFormat,
+    ],
+  );
+
   return (
     <div className="relative flex min-h-dvh w-full overflow-x-hidden bg-[#EEF1F5]">
+      {/* Hidden hardware-decoded intro video source for canvas compositing */}
+      {introVideoUrl && (
+        <video
+          ref={introVideoRef}
+          src={introVideoUrl}
+          playsInline
+          muted
+          preload="auto"
+          onLoadedMetadata={(e) => {
+            const dur = e.currentTarget.duration;
+            if (Number.isFinite(dur) && dur > 0) {
+              setIntroVideoDuration(dur);
+            }
+          }}
+          className="pointer-events-none fixed top-0 left-0 h-px w-px opacity-[0.001]"
+        />
+      )}
+
       {/* Left Collapsible Control Panel */}
       {isPanelOpen && (
         <div className="fixed inset-y-0 left-0 z-40 h-full w-full shadow-xl sm:max-w-[410px] lg:static lg:z-auto lg:h-screen lg:shadow-none">
@@ -376,6 +790,20 @@ export default function App() {
             onResetSample={handleResetSample}
             onCapturePng={handleCapturePng}
             isCapturing={isCapturing}
+            introVideoUrl={introVideoUrl}
+            introVideoName={introVideoName}
+            introVideoDuration={introVideoDuration}
+            onUploadIntroVideo={handleUploadIntroVideo}
+            onClearIntroVideo={handleClearIntroVideo}
+            videoFormat={videoFormat}
+            onChangeVideoFormat={setVideoFormat}
+            isRecording={isRecording}
+            isPreviewing={isPreviewing}
+            recordingElapsed={recordingElapsed}
+            onStartPreview={() => void runPlaybackSequence(false)}
+            onStopPreview={stopActivePlayback}
+            onStartRecording={() => void runPlaybackSequence(true)}
+            onStopRecording={stopActivePlayback}
             isAdmin={isAdmin}
             adminUsername={adminUsername}
             onAdminLogin={handleAdminLogin}
@@ -388,7 +816,7 @@ export default function App() {
       )}
 
       {/* Main Centered Phone Viewport Stage */}
-      <div className="relative flex min-h-dvh flex-1 flex-col items-center justify-start sm:justify-center sm:px-6 sm:py-4">
+      <div className="relative flex min-h-dvh flex-1 flex-col items-center justify-start sm:justify-center sm:px-6 sm:py-3">
         {/* Mobile Native iPhone Header Strip (sits cleanly ABOVE Telegram status bar) */}
         <div className="flex h-[48px] w-full shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 sm:hidden">
           <button
@@ -409,12 +837,40 @@ export default function App() {
             )}
             <button
               type="button"
-              disabled={isCapturing}
+              disabled={isCapturing || isRecording}
               onClick={handleCapturePng}
-              className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[12.5px] font-semibold text-white active:bg-slate-800 disabled:opacity-60"
+              className="flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[12px] font-semibold text-white active:bg-slate-800 disabled:opacity-60"
             >
               <Camera className="h-3.5 w-3.5" />
-              <span>{isCapturing ? "저장중" : "PNG 저장"}</span>
+              <span>{isCapturing && !isRecording ? "저장중" : "PNG"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={
+                isRecording
+                  ? stopActivePlayback
+                  : () => void runPlaybackSequence(true)
+              }
+              disabled={isCapturing && !isRecording}
+              className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-white disabled:opacity-60 ${
+                isRecording
+                  ? "bg-rose-600 active:bg-rose-700"
+                  : "bg-[#E11D48] active:bg-[#BE123C]"
+              }`}
+            >
+              {isRecording ? (
+                <>
+                  <Square className="h-3 w-3 fill-current" />
+                  <span className="tabular-nums">
+                    {recordingElapsed.toFixed(0)}s
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-white" />
+                  <span>녹화</span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -441,23 +897,12 @@ export default function App() {
                 관리자 편집 중
               </span>
             )}
-            {!isPanelOpen && (
-              <button
-                type="button"
-                disabled={isCapturing}
-                onClick={handleCapturePng}
-                className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 disabled:opacity-60"
-              >
-                <Camera className="h-4 w-4" />
-                <span>{isCapturing ? "저장 중..." : "PNG 저장"}</span>
-              </button>
-            )}
           </div>
         </div>
 
         {/* Capture Toast Feedback */}
         {captureNotice && (
-          <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2 text-[13px] font-medium text-white shadow-lg">
+          <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2 text-[13px] font-medium text-white shadow-lg">
             {captureNotice}
           </div>
         )}
@@ -486,7 +931,7 @@ export default function App() {
             className="h-full w-full sm:h-auto sm:w-auto sm:rounded-[52px] sm:bg-[#1C1C1E] sm:p-[11px] sm:shadow-[0_28px_70px_-15px_rgba(15,23,42,0.38)] sm:ring-1 sm:ring-black/15"
           >
             <div
-              className={`h-full w-full overflow-hidden sm:h-auto sm:w-auto sm:rounded-[42px] ${
+              className={`relative h-full w-full overflow-hidden sm:h-auto sm:w-auto sm:rounded-[42px] ${
                 config.platform === "kakaotalk"
                   ? "bg-[#BACEE0]"
                   : "bg-[#C8DAB8]"
@@ -529,7 +974,103 @@ export default function App() {
                   screenRef={screenRef}
                 />
               )}
+
+              {/* Live Playback / Recording Compositor Canvas Overlay */}
+              <canvas
+                ref={playbackCanvasRef}
+                width={CANVAS_WIDTH}
+                height={CANVAS_HEIGHT}
+                className={
+                  isPlaybackOverlayVisible
+                    ? "pointer-events-none absolute inset-0 z-40 h-full w-full"
+                    : "hidden"
+                }
+              />
             </div>
+          </div>
+        </div>
+
+        {/* Bottom Phone Preview Action Bar (Desktop): PNG Save + Video Recording */}
+        <div className="mt-3 hidden flex-col items-center gap-1.5 sm:flex">
+          {(isRecording || isPreviewing) && (
+            <div className="flex items-center gap-2 rounded-full bg-slate-900/90 px-3.5 py-1 text-[11.5px] font-medium text-white shadow-sm backdrop-blur-md">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  isRecording ? "animate-pulse bg-rose-500" : "bg-sky-400"
+                }`}
+              />
+              <span>{recordingPhaseLabel || "재생 중"}</span>
+              <span className="text-white/70 tabular-nums">
+                {recordingElapsed.toFixed(1)}s / {recordingTotal.toFixed(1)}s
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/90 p-1.5 shadow-sm backdrop-blur-md">
+            <button
+              type="button"
+              disabled={isCapturing || isRecording}
+              onClick={handleCapturePng}
+              className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-[12.5px] font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              <span>
+                {isCapturing && !isRecording ? "저장 중..." : "PNG 화면 저장"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={
+                isRecording
+                  ? stopActivePlayback
+                  : () => void runPlaybackSequence(true)
+              }
+              disabled={isCapturing && !isRecording}
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold text-white transition-colors disabled:opacity-60 ${
+                isRecording
+                  ? "bg-rose-600 hover:bg-rose-700"
+                  : "bg-[#E11D48] hover:bg-[#BE123C]"
+              }`}
+            >
+              {isRecording ? (
+                <>
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  <span className="tabular-nums">
+                    녹화 중지 ({recordingElapsed.toFixed(1)}s)
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="h-2.5 w-2.5 rounded-full bg-white shadow-xs" />
+                  <span>화면 녹화 저장</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={isRecording}
+              onClick={
+                isPreviewing
+                  ? stopActivePlayback
+                  : () => void runPlaybackSequence(false)
+              }
+              title="연출 미리보기"
+              className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50"
+            >
+              {isPreviewing ? (
+                <>
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  <span>정지</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current text-[#007AFF]" />
+                  <span>미리보기</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
       </div>
