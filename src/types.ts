@@ -8,6 +8,122 @@ export type VideoTransitionType = "slide" | "instant";
 export type ScrollSpeedPreset = "slow" | "normal" | "fast";
 export type ScrollModeType = "manual" | "auto";
 
+export interface KakaoIntroMaskConfig {
+  enabled: boolean;
+  blurStart: number;
+  blurEnd: number;
+  highlightY: number;
+  highlightHeight: number;
+  blurRadius: number;
+  overrideRow: boolean;
+  previewText: string;
+  previewTime: string;
+  unreadBadge: string;
+}
+
+export const DEFAULT_KAKAO_INTRO_MASK: KakaoIntroMaskConfig = {
+  enabled: true,
+  blurStart: 3.6,
+  blurEnd: 6.5,
+  highlightY: 382,
+  highlightHeight: 68,
+  blurRadius: 10,
+  overrideRow: true,
+  previewText: "",
+  previewTime: "",
+  unreadBadge: "",
+};
+
+export interface TelegramExtraChatRow {
+  id: string;
+  name: string;
+  message: string;
+  time: string;
+  unreadCount?: string;
+  avatarColor: string;
+}
+
+export interface TelegramIntroMaskConfig {
+  enabled: boolean;
+  listStart: number;
+  listEnd: number;
+  rowY: number;
+  rowHeight: number;
+  mainTitle: string;
+  showVerifiedBadge: boolean;
+  mainPreviewText: string;
+  mainTime: string;
+  extraRowCount: number;
+  blurRadius: number;
+  extraChats: TelegramExtraChatRow[];
+}
+
+export const DEFAULT_TELEGRAM_EXTRA_CHATS: TelegramExtraChatRow[] = [
+  {
+    id: "tg-extra-1",
+    name: "박지훈 팀장",
+    message: "오늘 저녁 라운딩 일정 공유드립니다.",
+    time: "14:22",
+    unreadCount: "2",
+    avatarColor: "#5B9BD5",
+  },
+  {
+    id: "tg-extra-2",
+    name: "김태호 대표",
+    message: "자료 확인했습니다. 내일 오전 미팅 때 뵙죠.",
+    time: "13:05",
+    unreadCount: "",
+    avatarColor: "#70AD47",
+  },
+  {
+    id: "tg-extra-3",
+    name: "강남 102호 예약실",
+    message: "금요일 19시 룸 세팅 완료되었습니다.",
+    time: "어제",
+    unreadCount: "5",
+    avatarColor: "#ED7D31",
+  },
+  {
+    id: "tg-extra-4",
+    name: "이수진 실장",
+    message: "명단 수정본 다시 전달드렸습니다!",
+    time: "어제",
+    unreadCount: "",
+    avatarColor: "#A569BD",
+  },
+  {
+    id: "tg-extra-5",
+    name: "최민수 이사",
+    message: "네 확인 후 바로 연락드리겠습니다.",
+    time: "03/09",
+    unreadCount: "",
+    avatarColor: "#45B39D",
+  },
+  {
+    id: "tg-extra-6",
+    name: "VIP 골프 모임",
+    message: "이번 주 토요일 티오프 시간 공지",
+    time: "03/08",
+    unreadCount: "12",
+    avatarColor: "#EC7063",
+  },
+];
+
+export const DEFAULT_TELEGRAM_INTRO_MASK: TelegramIntroMaskConfig = {
+  enabled: true,
+  listStart: 2.3,
+  listEnd: 4.2,
+  rowY: 204,
+  rowHeight: 72,
+  mainTitle: "",
+  showVerifiedBadge: true,
+  mainPreviewText: "",
+  mainTime: "03/10",
+  extraRowCount: 5,
+  blurRadius: 6,
+  extraChats: DEFAULT_TELEGRAM_EXTRA_CHATS,
+};
+
 export interface RecordingConfig {
   includeIntro: boolean;
   transitionTime: number;
@@ -16,16 +132,20 @@ export interface RecordingConfig {
   scrollMode?: ScrollModeType;
   scrollSpeed: ScrollSpeedPreset;
   messageInterval: number;
+  kakaoMask?: KakaoIntroMaskConfig;
+  telegramMask?: TelegramIntroMaskConfig;
 }
 
 export const DEFAULT_RECORDING_CONFIG: RecordingConfig = {
   includeIntro: true,
-  transitionTime: 4.5,
+  transitionTime: 4.2,
   transitionType: "slide",
   animationMode: "scroll",
   scrollMode: "manual",
   scrollSpeed: "normal",
   messageInterval: 0.8,
+  kakaoMask: DEFAULT_KAKAO_INTRO_MASK,
+  telegramMask: DEFAULT_TELEGRAM_INTRO_MASK,
 };
 
 export interface ChatMessage {

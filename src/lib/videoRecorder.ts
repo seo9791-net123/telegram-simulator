@@ -1,5 +1,9 @@
 import { domToCanvas } from "modern-screenshot";
-import type { RecordingConfig } from "../types";
+import type {
+  KakaoIntroMaskConfig,
+  RecordingConfig,
+  TelegramIntroMaskConfig,
+} from "../types";
 
 export const PHONE_WIDTH = 390;
 export const PHONE_HEIGHT = 844;
@@ -29,7 +33,7 @@ export interface ChatSceneSnapshots {
   msgItems: RecordedMsgSnapshot[];
 }
 
-function loadImageElement(url: string): Promise<HTMLImageElement | null> {
+export function loadImageElement(url: string): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
@@ -233,7 +237,7 @@ export function computeTimelineDurations(
     : 0;
 
   const transitionDuration =
-    hasIntro && config.transitionType === "slide" ? 0.38 : 0;
+    hasIntro && config.transitionType === "slide" ? 0.3 : 0;
 
   let chatDuration = 3.5;
   const preHold = 0.55;
@@ -413,6 +417,689 @@ export function drawVideoCover(
   }
 
   ctx.drawImage(video, sx, sy, sw, sh, 0, 0, targetW, targetH);
+}
+
+export function drawImageCover(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  targetW: number,
+  targetH: number,
+  clearFirst = true,
+) {
+  if (clearFirst) {
+    ctx.clearRect(0, 0, targetW, targetH);
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, targetW, targetH);
+  }
+
+  if (!image.complete || !image.naturalWidth || !image.naturalHeight) {
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, targetW, targetH);
+    return;
+  }
+
+  const iw = image.naturalWidth;
+  const ih = image.naturalHeight;
+  const imgRatio = iw / ih;
+  const targetRatio = targetW / targetH;
+
+  let sx = 0;
+  let sy = 0;
+  let sw = iw;
+  let sh = ih;
+
+  if (imgRatio > targetRatio) {
+    sw = ih * targetRatio;
+    sx = (iw - sw) / 2;
+  } else {
+    sh = iw / targetRatio;
+    sy = (ih - sh) / 2;
+  }
+
+  ctx.drawImage(image, sx, sy, sw, sh, 0, 0, targetW, targetH);
+}
+
+let cachedBlurCanvas: HTMLCanvasElement | null = null;
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function drawTruncatedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+) {
+  if (maxWidth <= 0) return;
+  const singleLine = text.replace(/\s+/g, " ").trim();
+  if (ctx.measureText(singleLine).width <= maxWidth) {
+    ctx.fillText(singleLine, x, y);
+    return;
+  }
+  const ellipsis = "…";
+  const ellipsisW = ctx.measureText(ellipsis).width;
+  let lo = 0;
+  let hi = singleLine.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(singleLine.slice(0, mid)).width + ellipsisW <= maxWidth) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  ctx.fillText(singleLine.slice(0, lo) + ellipsis, x, y);
+}
+
+export interface KakaoIntroOverlayOptions {
+  mask: KakaoIntroMaskConfig;
+  mediaTime: number;
+  isTapping?: boolean;
+  otherName: string;
+  avatarImg: HTMLImageElement | null;
+  lastMsgText: string;
+  lastMsgTime: string;
+}
+
+export function drawKakaoIntroMaskedFrame(
+  ctx: CanvasRenderingContext2D,
+  media: HTMLVideoElement | HTMLImageElement,
+  options: KakaoIntroOverlayOptions | null,
+) {
+  const isVideo = media instanceof HTMLVideoElement;
+  if (isVideo) {
+    drawVideoCover(ctx, media, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+  } else {
+    drawImageCover(ctx, media, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+  }
+
+  if (!options) return;
+  const {
+    mask,
+    mediaTime,
+    isTapping = false,
+    otherName,
+    avatarImg,
+    lastMsgText,
+    lastMsgTime,
+  } = options;
+
+  if (
+    !mask.enabled ||
+    mediaTime < mask.blurStart ||
+    mediaTime > mask.blurEnd + 0.05
+  ) {
+    return;
+  }
+
+  const clearTop = Math.max(
+    0,
+    Math.min(CANVAS_HEIGHT - 40, mask.highlightY * RECORD_SCALE),
+  );
+  const clearH = Math.max(40 * RECORD_SCALE, mask.highlightHeight * RECORD_SCALE);
+  const clearBottom = Math.min(CANVAS_HEIGHT, clearTop + clearH);
+
+  // 1. Gaussian blur top and bottom chat rows while leaving center row unblurred
+  if (!cachedBlurCanvas) {
+    cachedBlurCanvas = document.createElement("canvas");
+    cachedBlurCanvas.width = CANVAS_WIDTH;
+    cachedBlurCanvas.height = CANVAS_HEIGHT;
+  }
+  const bCtx = cachedBlurCanvas.getContext("2d");
+  if (bCtx) {
+    bCtx.save();
+    bCtx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    bCtx.fillStyle = "#FFFFFF";
+    bCtx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    const blurPx = Math.max(4, Math.min(20, mask.blurRadius || 10));
+    bCtx.filter = `blur(${blurPx * RECORD_SCALE}px)`;
+    if (isVideo) {
+      drawVideoCover(bCtx, media, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+    } else {
+      drawImageCover(bCtx, media, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+    }
+    bCtx.filter = "none";
+    bCtx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    if (clearTop > 0) {
+      ctx.rect(0, 0, CANVAS_WIDTH, clearTop);
+    }
+    if (clearBottom < CANVAS_HEIGHT) {
+      ctx.rect(0, clearBottom, CANVAS_WIDTH, CANVAS_HEIGHT - clearBottom);
+    }
+    ctx.clip();
+    ctx.drawImage(cachedBlurCanvas, 0, 0);
+    // Subtle frosted veil so blurred personal chats are 100% unreadable
+    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    ctx.restore();
+  }
+
+  // 2. Crisp Virtual KakaoTalk Chat List Row Overlay over the center window
+  if (mask.overrideRow) {
+    const rowH = clearBottom - clearTop;
+    ctx.save();
+    ctx.fillStyle = isTapping ? "#F1F3F5" : "#FFFFFF";
+    ctx.fillRect(0, clearTop, CANVAS_WIDTH, rowH);
+
+    // Subtle hairline dividers matching iOS KakaoTalk list rows
+    ctx.fillStyle = "rgba(0, 0, 0, 0.045)";
+    ctx.fillRect(0, clearTop, CANVAS_WIDTH, 1);
+    ctx.fillRect(0, clearBottom - 1, CANVAS_WIDTH, 1);
+
+    // Squircle Avatar (48x48pt -> 96x96px)
+    const avatarSize = 48 * RECORD_SCALE;
+    const avatarX = 16 * RECORD_SCALE;
+    const avatarY = clearTop + (rowH - avatarSize) / 2;
+    const avatarR = 18 * RECORD_SCALE;
+
+    ctx.save();
+    drawRoundedRectPath(ctx, avatarX, avatarY, avatarSize, avatarSize, avatarR);
+    ctx.clip();
+    if (avatarImg && avatarImg.complete && avatarImg.naturalWidth > 0) {
+      const iw = avatarImg.naturalWidth;
+      const ih = avatarImg.naturalHeight;
+      const minSide = Math.min(iw, ih);
+      const sx = (iw - minSide) / 2;
+      const sy = (ih - minSide) / 2;
+      ctx.drawImage(
+        avatarImg,
+        sx,
+        sy,
+        minSide,
+        minSide,
+        avatarX,
+        avatarY,
+        avatarSize,
+        avatarSize,
+      );
+    } else {
+      const grad = ctx.createLinearGradient(0, avatarY, 0, avatarY + avatarSize);
+      grad.addColorStop(0, "#A9DCD8");
+      grad.addColorStop(1, "#8DCBC8");
+      ctx.fillStyle = grad;
+      ctx.fillRect(avatarX, avatarY, avatarSize, avatarSize);
+      // White silhouette
+      ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+      const cx = avatarX + avatarSize / 2;
+      ctx.beginPath();
+      ctx.arc(
+        cx,
+        avatarY + avatarSize * 0.36,
+        avatarSize * 0.165,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(
+        cx,
+        avatarY + avatarSize * 0.88,
+        avatarSize * 0.31,
+        Math.PI,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Right column: Time & optional Unread Pill
+    const rightMargin = 16 * RECORD_SCALE;
+    const timeText = (mask.previewTime || lastMsgTime || "").trim();
+    const badgeText = (mask.unreadBadge || "").trim();
+    let rightColWidth = 10 * RECORD_SCALE;
+
+    if (timeText) {
+      ctx.font = `400 ${11.5 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+      ctx.fillStyle = "#9CA3AF";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "top";
+      ctx.fillText(timeText, CANVAS_WIDTH - rightMargin, clearTop + 14 * RECORD_SCALE);
+      rightColWidth = Math.max(rightColWidth, ctx.measureText(timeText).width);
+    }
+
+    if (badgeText) {
+      ctx.font = `700 ${10.5 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif`;
+      const tw = ctx.measureText(badgeText).width;
+      const pillH = 18 * RECORD_SCALE;
+      const pillW = Math.max(pillH, tw + 11 * RECORD_SCALE);
+      const pillX = CANVAS_WIDTH - rightMargin - pillW;
+      const pillY = clearTop + 34 * RECORD_SCALE;
+      ctx.fillStyle = "#F44D36";
+      drawRoundedRectPath(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+      ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(badgeText, pillX + pillW / 2, pillY + pillH / 2 + 0.5 * RECORD_SCALE);
+      rightColWidth = Math.max(rightColWidth, pillW);
+    }
+
+    // Center text stack: Opponent Name + Last Message Preview
+    const textX = avatarX + avatarSize + 12 * RECORD_SCALE;
+    const maxTextW = CANVAS_WIDTH - textX - rightMargin - rightColWidth - 10 * RECORD_SCALE;
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = `600 ${15 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+    ctx.fillStyle = "#111111";
+    drawTruncatedText(
+      ctx,
+      otherName || "김소희",
+      textX,
+      clearTop + 13 * RECORD_SCALE,
+      maxTextW,
+    );
+
+    ctx.font = `400 ${13 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+    ctx.fillStyle = "#737B84";
+    drawTruncatedText(
+      ctx,
+      mask.previewText || lastMsgText || "메시지를 보냈습니다.",
+      textX,
+      clearTop + 36 * RECORD_SCALE,
+      maxTextW,
+    );
+
+    ctx.restore();
+  }
+}
+
+let cachedTgExtraCanvas: HTMLCanvasElement | null = null;
+
+function drawTelegramVerifiedBadge(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+) {
+  ctx.save();
+  // Scalloped blue circle matching iOS Telegram verified badge
+  const spikes = 8;
+  ctx.beginPath();
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 === 0 ? radius : radius * 0.84;
+    const angle = (i * Math.PI) / spikes - Math.PI / 2;
+    const px = cx + Math.cos(angle) * r;
+    const py = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#3390EC";
+  ctx.fill();
+
+  // Crisp white checkmark
+  ctx.beginPath();
+  ctx.moveTo(cx - radius * 0.36, cy + radius * 0.02);
+  ctx.lineTo(cx - radius * 0.08, cy + radius * 0.3);
+  ctx.lineTo(cx + radius * 0.4, cy - radius * 0.28);
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = Math.max(2, radius * 0.22);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.restore();
+}
+
+export interface TelegramIntroOverlayOptions {
+  mask: TelegramIntroMaskConfig;
+  mediaTime: number;
+  isTapping?: boolean;
+  otherName: string;
+  verifiedBadge: boolean;
+  avatarImg: HTMLImageElement | null;
+  lastMsgText: string;
+  lastMsgTime: string;
+}
+
+export function drawTelegramIntroMaskedFrame(
+  ctx: CanvasRenderingContext2D,
+  media: HTMLVideoElement | HTMLImageElement,
+  options: TelegramIntroOverlayOptions | null,
+) {
+  const isVideo = media instanceof HTMLVideoElement;
+  if (isVideo) {
+    drawVideoCover(ctx, media, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+  } else {
+    drawImageCover(ctx, media, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+  }
+
+  if (!options) return;
+  const {
+    mask,
+    mediaTime,
+    isTapping = false,
+    otherName,
+    verifiedBadge,
+    avatarImg,
+    lastMsgText,
+    lastMsgTime,
+  } = options;
+
+  if (
+    !mask.enabled ||
+    mediaTime < mask.listStart ||
+    mediaTime > mask.listEnd + 0.05
+  ) {
+    return;
+  }
+
+  const clearTop = Math.max(
+    80 * RECORD_SCALE,
+    Math.min(CANVAS_HEIGHT - 160 * RECORD_SCALE, mask.rowY * RECORD_SCALE),
+  );
+  const rowH = Math.max(52 * RECORD_SCALE, mask.rowHeight * RECORD_SCALE);
+  const clearBottom = Math.min(CANVAS_HEIGHT - 80 * RECORD_SCALE, clearTop + rowH);
+  const bottomSafeY = 746 * RECORD_SCALE;
+
+  // 1. Paint Row 1 (Crisp Main Chat Room matching iOS Telegram list)
+  const avatarSize = Math.min(56 * RECORD_SCALE, rowH - 14 * RECORD_SCALE);
+  const avatarX = 12 * RECORD_SCALE;
+  const avatarY = clearTop + (rowH - avatarSize) / 2;
+  const textX = avatarX + avatarSize + 11 * RECORD_SCALE;
+  const rightMargin = 14 * RECORD_SCALE;
+
+  ctx.save();
+  ctx.fillStyle = isTapping ? "#F2F2F7" : "#FFFFFF";
+  ctx.fillRect(0, clearTop, CANVAS_WIDTH, rowH);
+
+  // Subtle top hairline only when moved from default edge, and iOS bottom inset hairline
+  ctx.fillStyle = "rgba(60, 60, 67, 0.14)";
+  ctx.fillRect(textX, clearBottom - 1, CANVAS_WIDTH - textX, 1);
+
+  // Circular Avatar
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(
+    avatarX + avatarSize / 2,
+    avatarY + avatarSize / 2,
+    avatarSize / 2,
+    0,
+    Math.PI * 2,
+  );
+  ctx.clip();
+  if (avatarImg && avatarImg.complete && avatarImg.naturalWidth > 0) {
+    const iw = avatarImg.naturalWidth;
+    const ih = avatarImg.naturalHeight;
+    const minSide = Math.min(iw, ih);
+    const sx = (iw - minSide) / 2;
+    const sy = (ih - minSide) / 2;
+    ctx.drawImage(
+      avatarImg,
+      sx,
+      sy,
+      minSide,
+      minSide,
+      avatarX,
+      avatarY,
+      avatarSize,
+      avatarSize,
+    );
+  } else {
+    const grad = ctx.createLinearGradient(0, avatarY, 0, avatarY + avatarSize);
+    grad.addColorStop(0, "#64B5F6");
+    grad.addColorStop(1, "#3390EC");
+    ctx.fillStyle = grad;
+    ctx.fillRect(avatarX, avatarY, avatarSize, avatarSize);
+    const initial = (mask.mainTitle || otherName || "김")
+      .replace(/^[^\p{L}\p{N}]+/u, "")
+      .slice(0, 1) || "김";
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `700 ${21 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      initial,
+      avatarX + avatarSize / 2,
+      avatarY + avatarSize / 2 + 1 * RECORD_SCALE,
+    );
+  }
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(
+    avatarX + avatarSize / 2,
+    avatarY + avatarSize / 2,
+    avatarSize / 2,
+    0,
+    Math.PI * 2,
+  );
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.06)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Right-aligned Time/Date
+  const timeText = (mask.mainTime || lastMsgTime || "03/10").trim();
+  let timeWidth = 0;
+  if (timeText) {
+    ctx.font = `400 ${13.5 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+    ctx.fillStyle = "#8E8E93";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "top";
+    ctx.fillText(timeText, CANVAS_WIDTH - rightMargin, clearTop + 13 * RECORD_SCALE);
+    timeWidth = ctx.measureText(timeText).width;
+  }
+
+  // Title + Optional Blue Verified Badge
+  const showBadge = mask.showVerifiedBadge ?? verifiedBadge;
+  const badgeReserve = showBadge ? 22 * RECORD_SCALE : 0;
+  const titleText = (mask.mainTitle || otherName || "김부장·12/10 105팀 예약중").trim();
+  const maxTitleW = Math.max(
+    60 * RECORD_SCALE,
+    CANVAS_WIDTH - textX - rightMargin - timeWidth - 12 * RECORD_SCALE - badgeReserve,
+  );
+
+  ctx.font = `600 ${15.5 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+  ctx.fillStyle = "#000000";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  const titleY = clearTop + 11 * RECORD_SCALE;
+  drawTruncatedText(ctx, titleText, textX, titleY, maxTitleW);
+
+  if (showBadge) {
+    const measuredTitleW = Math.min(ctx.measureText(titleText).width, maxTitleW);
+    const badgeRadius = 7.5 * RECORD_SCALE;
+    drawTelegramVerifiedBadge(
+      ctx,
+      textX + measuredTitleW + badgeRadius + 5 * RECORD_SCALE,
+      titleY + 9 * RECORD_SCALE,
+      badgeRadius,
+    );
+  }
+
+  // Message Preview Line
+  const previewText = (mask.mainPreviewText || lastMsgText || "네 알겠습니다.").trim();
+  ctx.font = `400 ${14 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+  ctx.fillStyle = "#8E8E93";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  drawTruncatedText(
+    ctx,
+    previewText,
+    textX,
+    clearTop + 34 * RECORD_SCALE,
+    CANVAS_WIDTH - textX - rightMargin - 8 * RECORD_SCALE,
+  );
+  ctx.restore();
+
+  // 2. Extra Blurred Chat Rows below Row 1 (protecting bottom tab bar at y = 746)
+  const extraCount = Math.max(
+    0,
+    Math.min(mask.extraChats.length, Math.round(mask.extraRowCount || 0)),
+  );
+  if (extraCount > 0 && clearBottom < bottomSafeY) {
+    // Solid opaque white background over the lower chat list region so video noise won't peek through
+    ctx.save();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, clearBottom, CANVAS_WIDTH, bottomSafeY - clearBottom);
+    ctx.restore();
+
+    if (!cachedTgExtraCanvas) {
+      cachedTgExtraCanvas = document.createElement("canvas");
+      cachedTgExtraCanvas.width = CANVAS_WIDTH;
+      cachedTgExtraCanvas.height = CANVAS_HEIGHT;
+    }
+    const eCtx = cachedTgExtraCanvas.getContext("2d");
+    if (eCtx) {
+      eCtx.save();
+      eCtx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      // Fill full white before drawing rows so Gaussian blur never bleeds dark/transparent edges
+      eCtx.fillStyle = "#FFFFFF";
+      eCtx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+      const extraRowH = 70 * RECORD_SCALE;
+      const exAvatarSize = 54 * RECORD_SCALE;
+      const exAvatarX = 12 * RECORD_SCALE;
+      const exTextX = exAvatarX + exAvatarSize + 11 * RECORD_SCALE;
+
+      for (let i = 0; i < extraCount; i++) {
+        const row = mask.extraChats[i];
+        const y0 = clearBottom + i * extraRowH;
+        if (y0 >= bottomSafeY) break;
+
+        const exAvatarY = y0 + (extraRowH - exAvatarSize) / 2;
+
+        // Colored circular avatar with initial
+        eCtx.save();
+        eCtx.beginPath();
+        eCtx.arc(
+          exAvatarX + exAvatarSize / 2,
+          exAvatarY + exAvatarSize / 2,
+          exAvatarSize / 2,
+          0,
+          Math.PI * 2,
+        );
+        eCtx.fillStyle = row.avatarColor || "#5B9BD5";
+        eCtx.fill();
+
+        const exInitial = (row.name || "채")
+          .replace(/^[^\p{L}\p{N}]+/u, "")
+          .slice(0, 1) || "채";
+        eCtx.fillStyle = "#FFFFFF";
+        eCtx.font = `700 ${19 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+        eCtx.textAlign = "center";
+        eCtx.textBaseline = "middle";
+        eCtx.fillText(
+          exInitial,
+          exAvatarX + exAvatarSize / 2,
+          exAvatarY + exAvatarSize / 2 + 1 * RECORD_SCALE,
+        );
+        eCtx.restore();
+
+        // Time
+        let exTimeW = 0;
+        if (row.time) {
+          eCtx.font = `400 ${13 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif`;
+          eCtx.fillStyle = "#8E8E93";
+          eCtx.textAlign = "right";
+          eCtx.textBaseline = "top";
+          eCtx.fillText(
+            row.time,
+            CANVAS_WIDTH - rightMargin,
+            y0 + 13 * RECORD_SCALE,
+          );
+          exTimeW = eCtx.measureText(row.time).width;
+        }
+
+        // Unread Badge
+        const badgeText = (row.unreadCount || "").trim();
+        let badgeW = 0;
+        if (badgeText) {
+          eCtx.font = `600 ${12 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, sans-serif`;
+          const tw = eCtx.measureText(badgeText).width;
+          const pillH = 20 * RECORD_SCALE;
+          const pillW = Math.max(pillH, tw + 12 * RECORD_SCALE);
+          const pillX = CANVAS_WIDTH - rightMargin - pillW;
+          const pillY = y0 + 35 * RECORD_SCALE;
+          eCtx.fillStyle = "#3390EC";
+          drawRoundedRectPath(eCtx, pillX, pillY, pillW, pillH, pillH / 2);
+          eCtx.fill();
+          eCtx.fillStyle = "#FFFFFF";
+          eCtx.textAlign = "center";
+          eCtx.textBaseline = "middle";
+          eCtx.fillText(
+            badgeText,
+            pillX + pillW / 2,
+            pillY + pillH / 2 + 0.5 * RECORD_SCALE,
+          );
+          badgeW = pillW + 8 * RECORD_SCALE;
+        }
+
+        // Title
+        eCtx.font = `600 ${15.5 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+        eCtx.fillStyle = "#000000";
+        eCtx.textAlign = "left";
+        eCtx.textBaseline = "top";
+        drawTruncatedText(
+          eCtx,
+          row.name || "대화방",
+          exTextX,
+          y0 + 12 * RECORD_SCALE,
+          CANVAS_WIDTH - exTextX - rightMargin - exTimeW - 10 * RECORD_SCALE,
+        );
+
+        // Message preview
+        eCtx.font = `400 ${14 * RECORD_SCALE}px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+        eCtx.fillStyle = "#8E8E93";
+        eCtx.textAlign = "left";
+        eCtx.textBaseline = "top";
+        drawTruncatedText(
+          eCtx,
+          row.message || "",
+          exTextX,
+          y0 + 35 * RECORD_SCALE,
+          CANVAS_WIDTH - exTextX - rightMargin - badgeW - 6 * RECORD_SCALE,
+        );
+
+        // Divider hairline
+        eCtx.fillStyle = "rgba(60, 60, 67, 0.14)";
+        eCtx.fillRect(exTextX, y0 + extraRowH - 1, CANVAS_WIDTH - exTextX, 1);
+      }
+      eCtx.restore();
+
+      // Composite extra chat rows into bottom area with Gaussian blur (default 6px)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, clearBottom, CANVAS_WIDTH, bottomSafeY - clearBottom);
+      ctx.clip();
+      const blurPx = Math.max(0, Math.min(18, mask.blurRadius ?? 6));
+      if (blurPx > 0) {
+        ctx.filter = `blur(${blurPx * RECORD_SCALE}px)`;
+      }
+      ctx.drawImage(cachedTgExtraCanvas, 0, 0);
+      ctx.filter = "none";
+      if (blurPx > 0) {
+        ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+        ctx.fillRect(0, clearBottom, CANVAS_WIDTH, bottomSafeY - clearBottom);
+      }
+      ctx.restore();
+
+      // Re-draw razor-sharp hairline between Row 1 and blurred rows below
+      ctx.save();
+      ctx.fillStyle = "rgba(60, 60, 67, 0.14)";
+      ctx.fillRect(textX, clearBottom - 1, CANVAS_WIDTH - textX, 1);
+      ctx.restore();
+    }
+  }
 }
 
 export function easeInOutQuad(t: number): number {

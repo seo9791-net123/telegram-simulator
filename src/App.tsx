@@ -20,10 +20,14 @@ import { TelegramScreen } from "./components/TelegramScreen";
 import { KakaoTalkScreen } from "./components/KakaoTalkScreen";
 import {
   DEFAULT_CONFIG,
+  DEFAULT_KAKAO_INTRO_MASK,
   DEFAULT_MESSAGES,
   DEFAULT_RECORDING_CONFIG,
+  DEFAULT_TELEGRAM_INTRO_MASK,
+  formatKakaoTime,
   type ChatConfig,
   type ChatMessage,
+  type ChatPlatform,
   type SenderType,
 } from "./types";
 import {
@@ -37,15 +41,44 @@ import {
   CANVAS_WIDTH,
   computeTimelineDurations,
   drawChatCompositeFrame,
+  drawImageCover,
+  drawKakaoIntroMaskedFrame,
+  drawTelegramIntroMaskedFrame,
   drawVideoCover,
   easeInOutQuad,
   easeOutCubic,
   getBestSupportedMimeType,
+  loadImageElement,
   PHONE_HEIGHT,
   PHONE_WIDTH,
   prepareChatSceneSnapshots,
   type VideoFormatPreference,
 } from "./lib/videoRecorder";
+
+interface IntroMediaEntry {
+  url: string | null;
+  name: string | null;
+  mediaType: "video" | "image";
+  duration: number;
+  isBlob: boolean;
+}
+
+const BUILT_IN_INTROS: Record<ChatPlatform, IntroMediaEntry> = {
+  telegram: {
+    url: "/assets/aistudio/1796916164825_136570948476260518_6123199625699367354_84134c8f.mp4",
+    name: "텔레그램 기본 인트로.mp4",
+    mediaType: "video",
+    duration: 0,
+    isBlob: false,
+  },
+  kakaotalk: {
+    url: "/assets/aistudio/1796915704173_136570948476260518_6123199625699367354_172e5a03.mp4",
+    name: "카카오톡 기본 인트로.mp4",
+    mediaType: "video",
+    duration: 0,
+    isBlob: false,
+  },
+};
 
 export default function App() {
   const [config, setConfig] = useState<ChatConfig>(DEFAULT_CONFIG);
@@ -75,10 +108,20 @@ export default function App() {
   const [captureNotice, setCaptureNotice] = useState<string | null>(null);
   const [scrollResetTrigger, setScrollResetTrigger] = useState(0);
 
-  // Video Recording & Intro Video state
-  const [introVideoUrl, setIntroVideoUrl] = useState<string | null>(null);
-  const [introVideoName, setIntroVideoName] = useState<string | null>(null);
-  const [introVideoDuration, setIntroVideoDuration] = useState<number>(0);
+  // Video Recording & Per-Platform Intro Media state
+  const [platformIntros, setPlatformIntros] = useState<
+    Record<ChatPlatform, IntroMediaEntry>
+  >({
+    telegram: { ...BUILT_IN_INTROS.telegram },
+    kakaotalk: { ...BUILT_IN_INTROS.kakaotalk },
+  });
+  const activePlatform: ChatPlatform =
+    config.platform === "kakaotalk" ? "kakaotalk" : "telegram";
+  const activeIntro = platformIntros[activePlatform];
+  const introVideoUrl = activeIntro.url;
+  const introVideoName = activeIntro.name;
+  const introMediaType = activeIntro.mediaType;
+  const introVideoDuration = activeIntro.duration;
   const [videoFormat, setVideoFormat] =
     useState<VideoFormatPreference>("auto");
   const [isRecording, setIsRecording] = useState(false);
@@ -100,6 +143,8 @@ export default function App() {
   const screenRef = useRef<HTMLDivElement | null>(null);
   const playbackCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const introVideoRef = useRef<HTMLVideoElement | null>(null);
+  const introImageRef = useRef<HTMLImageElement | null>(null);
+  const blobUrlsRef = useRef<string[]>([]);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recorderStreamRef = useRef<MediaStream | null>(null);
   const recorderStopTimerRef = useRef<number | null>(null);
@@ -133,14 +178,14 @@ export default function App() {
     return () => window.removeEventListener("resize", updateScale);
   }, []);
 
-  // Revoke intro video object URL on unmount or change
+  // Revoke uploaded blob URLs on unmount
   useEffect(() => {
+    const urlsRef = blobUrlsRef;
     return () => {
-      if (introVideoUrl) {
-        URL.revokeObjectURL(introVideoUrl);
-      }
+      urlsRef.current.forEach((u) => URL.revokeObjectURL(u));
+      urlsRef.current = [];
     };
-  }, [introVideoUrl]);
+  }, []);
 
   // Revoke recorded video result URL on unmount or replace
   useEffect(() => {
@@ -212,7 +257,26 @@ export default function App() {
   }, [config, messages]);
 
   const handleChangeConfig = useCallback((patch: Partial<ChatConfig>) => {
-    setConfig((prev) => ({ ...prev, ...patch }));
+    setConfig((prev) => {
+      const next: ChatConfig = { ...prev, ...patch };
+      if (patch.platform && patch.platform !== prev.platform) {
+        const rec = {
+          ...DEFAULT_RECORDING_CONFIG,
+          ...(next.recordingConfig || {}),
+        };
+        if (
+          patch.platform === "kakaotalk" &&
+          (rec.transitionTime === 4.2 || rec.transitionTime === 4.5)
+        ) {
+          rec.transitionTime = 6.5;
+          rec.transitionType = "slide";
+        } else if (patch.platform === "telegram" && rec.transitionTime === 6.5) {
+          rec.transitionTime = 4.2;
+        }
+        next.recordingConfig = rec;
+      }
+      return next;
+    });
   }, []);
 
   const handleUpdateMessage = useCallback(
@@ -463,11 +527,51 @@ export default function App() {
     }
   }, [config.platform]);
 
-  const handleUploadIntroVideo = useCallback((file: File) => {
-    const url = URL.createObjectURL(file);
-    setIntroVideoUrl(url);
-    setIntroVideoName(file.name);
-    setIntroVideoDuration(0);
+  const handleUploadIntroVideo = useCallback(
+    (file: File) => {
+      const url = URL.createObjectURL(file);
+      blobUrlsRef.current.push(url);
+      const isImage = file.type.startsWith("image/");
+      setPlatformIntros((prev) => ({
+        ...prev,
+        [activePlatform]: {
+          url,
+          name: file.name,
+          mediaType: isImage ? "image" : "video",
+          duration: isImage ? 3 : 0,
+          isBlob: true,
+        },
+      }));
+      setConfig((prev) => ({
+        ...prev,
+        recordingConfig: {
+          ...DEFAULT_RECORDING_CONFIG,
+          ...(prev.recordingConfig || {}),
+          includeIntro: true,
+        },
+      }));
+    },
+    [activePlatform],
+  );
+
+  const handleClearIntroVideo = useCallback(() => {
+    setPlatformIntros((prev) => ({
+      ...prev,
+      [activePlatform]: {
+        url: null,
+        name: null,
+        mediaType: "video",
+        duration: 0,
+        isBlob: false,
+      },
+    }));
+  }, [activePlatform]);
+
+  const handleRestoreDefaultIntro = useCallback(() => {
+    setPlatformIntros((prev) => ({
+      ...prev,
+      [activePlatform]: { ...BUILT_IN_INTROS[activePlatform] },
+    }));
     setConfig((prev) => ({
       ...prev,
       recordingConfig: {
@@ -476,13 +580,7 @@ export default function App() {
         includeIntro: true,
       },
     }));
-  }, []);
-
-  const handleClearIntroVideo = useCallback(() => {
-    setIntroVideoUrl(null);
-    setIntroVideoName(null);
-    setIntroVideoDuration(0);
-  }, []);
+  }, [activePlatform]);
 
   const resetPlaybackUiState = useCallback(() => {
     if (recorderStopTimerRef.current !== null) {
@@ -590,34 +688,76 @@ export default function App() {
           throw new Error("CANCELLED");
         }
 
-        const introEl = introVideoRef.current;
+        const kakaoMask = {
+          ...DEFAULT_KAKAO_INTRO_MASK,
+          ...(recConfig.kakaoMask || {}),
+        };
+        const telegramMask = {
+          ...DEFAULT_TELEGRAM_INTRO_MASK,
+          ...(recConfig.telegramMask || {}),
+        };
+        const isKakaoMaskedIntro =
+          activePlatform === "kakaotalk" && kakaoMask.enabled;
+        const isTelegramMaskedIntro =
+          activePlatform === "telegram" && telegramMask.enabled;
+
+        const avatarImg =
+          ((isKakaoMaskedIntro && kakaoMask.overrideRow) ||
+            isTelegramMaskedIntro) &&
+          config.avatarUrl
+            ? await loadImageElement(config.avatarUrl)
+            : null;
+        if (cancelPlaybackRef.current) {
+          throw new Error("CANCELLED");
+        }
+
+        const lastMessage =
+          messages.length > 0 ? messages[messages.length - 1] : null;
+        const autoLastMsgText = !lastMessage
+          ? "메시지를 보냈습니다."
+          : lastMessage.type === "image"
+            ? lastMessage.text || "사진을 보냈습니다."
+            : lastMessage.type === "file"
+              ? lastMessage.fileName || "파일을 보냈습니다."
+              : lastMessage.text;
+        const autoLastMsgTime = lastMessage
+          ? formatKakaoTime(lastMessage.time)
+          : "16:12";
+
+        const introVideoEl =
+          introMediaType === "video" ? introVideoRef.current : null;
+        const introImgEl =
+          introMediaType === "image" ? introImageRef.current : null;
         const hasIntro = Boolean(
           introVideoUrl &&
             recConfig.includeIntro &&
-            introEl &&
-            recConfig.transitionTime > 0,
+            recConfig.transitionTime > 0 &&
+            ((introMediaType === "video" && introVideoEl) ||
+              (introMediaType === "image" && introImgEl)),
         );
 
-        if (hasIntro && introEl) {
-          if (Math.abs(introEl.currentTime) > 0.04) {
+        if (hasIntro && introVideoEl) {
+          if (Math.abs(introVideoEl.currentTime) > 0.04) {
             await new Promise<void>((resolve) => {
               const onSeeked = () => {
-                introEl.removeEventListener("seeked", onSeeked);
+                introVideoEl.removeEventListener("seeked", onSeeked);
                 resolve();
               };
-              introEl.addEventListener("seeked", onSeeked);
-              introEl.currentTime = 0;
+              introVideoEl.addEventListener("seeked", onSeeked);
+              introVideoEl.currentTime = 0;
               window.setTimeout(resolve, 400);
             });
           }
-          introEl.muted = true;
+          introVideoEl.muted = true;
         }
 
         const timeline = computeTimelineDurations(
           snapshots,
           recConfig,
           hasIntro,
-          introVideoDuration,
+          introMediaType === "image"
+            ? recConfig.transitionTime
+            : introVideoDuration,
         );
 
         // Preview mode ALWAYS plays the clean finite simulation; Manual scroll applies ONLY during actual recording
@@ -652,8 +792,10 @@ export default function App() {
         ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
         ctx.fillStyle = hasIntro ? "#000000" : snapshots.baseColor;
         ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        if (hasIntro && introEl) {
-          drawVideoCover(ctx, introEl, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+        if (hasIntro && introVideoEl) {
+          drawVideoCover(ctx, introVideoEl, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+        } else if (hasIntro && introImgEl) {
+          drawImageCover(ctx, introImgEl, CANVAS_WIDTH, CANVAS_HEIGHT, false);
         } else {
           drawChatCompositeFrame(ctx, snapshots, {
             mode: recConfig.animationMode,
@@ -768,9 +910,9 @@ export default function App() {
           recorder.start(250);
         }
 
-        if (hasIntro && introEl) {
+        if (hasIntro && introVideoEl) {
           try {
-            await introEl.play();
+            await introVideoEl.play();
           } catch {
             // Ignore autoplay restriction if already muted
           }
@@ -779,8 +921,39 @@ export default function App() {
         let introPausedAtTransition = false;
         let realtimeScrollY = 0;
 
+        const drawIntroFrame = (mediaTime: number, isTapping = false) => {
+          const media = introVideoEl || introImgEl;
+          if (!media) return;
+          if (isKakaoMaskedIntro) {
+            drawKakaoIntroMaskedFrame(ctx, media, {
+              mask: kakaoMask,
+              mediaTime,
+              isTapping,
+              otherName: config.otherName || "김소희",
+              avatarImg,
+              lastMsgText: autoLastMsgText,
+              lastMsgTime: autoLastMsgTime,
+            });
+          } else if (isTelegramMaskedIntro) {
+            drawTelegramIntroMaskedFrame(ctx, media, {
+              mask: telegramMask,
+              mediaTime,
+              isTapping,
+              otherName: config.otherName || "김부장·12/10 105팀 예약중",
+              verifiedBadge: config.verifiedBadge !== false,
+              avatarImg,
+              lastMsgText: autoLastMsgText,
+              lastMsgTime: autoLastMsgTime,
+            });
+          } else if (media instanceof HTMLVideoElement) {
+            drawVideoCover(ctx, media, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+          } else {
+            drawImageCover(ctx, media, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+          }
+        };
+
         const finishSequence = () => {
-          if (introEl) introEl.pause();
+          if (introVideoEl) introVideoEl.pause();
           if (shouldRecord && recorder && recorder.state !== "inactive") {
             try {
               if (recorder.state === "recording") {
@@ -823,17 +996,34 @@ export default function App() {
           ctx.fillStyle = "#000000";
           ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-          if (hasIntro && introEl && elapsed < timeline.introDuration) {
+          if (hasIntro && elapsed < timeline.introDuration) {
             isManualChatPhaseRef.current = false;
-            setRecordingPhaseLabel("인트로 영상 재생 중");
-            drawVideoCover(ctx, introEl, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+            const currentMediaTime = introVideoEl
+              ? introVideoEl.currentTime || elapsed
+              : elapsed;
+            const isTappingNow =
+              (isKakaoMaskedIntro || isTelegramMaskedIntro) &&
+              currentMediaTime >= timeline.introDuration - 0.14;
+            setRecordingPhaseLabel(
+              isKakaoMaskedIntro &&
+                currentMediaTime >= kakaoMask.blurStart &&
+                currentMediaTime <= kakaoMask.blurEnd
+                ? "목록 블러 & 방 선택 연출 중"
+                : isTelegramMaskedIntro &&
+                    currentMediaTime >= telegramMask.listStart &&
+                    currentMediaTime <= telegramMask.listEnd
+                  ? "대화 목록 편집 & 블러 연출 중"
+                  : introMediaType === "image"
+                    ? "인트로 화면 표시 중"
+                    : "인트로 영상 재생 중",
+            );
+            drawIntroFrame(currentMediaTime, isTappingNow);
           } else if (
             hasIntro &&
-            introEl &&
             elapsed < timeline.introDuration + timeline.transitionDuration
           ) {
             if (!introPausedAtTransition) {
-              introEl.pause();
+              if (introVideoEl) introVideoEl.pause();
               introPausedAtTransition = true;
             }
             isManualChatPhaseRef.current = false;
@@ -842,15 +1032,15 @@ export default function App() {
               (elapsed - timeline.introDuration) / timeline.transitionDuration;
             const ease = easeOutCubic(t);
 
-            // Outgoing intro screen slides left and dims slightly like iOS Push
+            // Outgoing intro screen (with frozen blur mask) slides slightly left & dims like iOS Push
             ctx.save();
             ctx.translate(-0.28 * ease * CANVAS_WIDTH, 0);
-            drawVideoCover(ctx, introEl, CANVAS_WIDTH, CANVAS_HEIGHT, false);
+            drawIntroFrame(timeline.introDuration, true);
             ctx.fillStyle = `rgba(0, 0, 0, ${0.22 * ease})`;
             ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
             ctx.restore();
 
-            // Incoming virtual chat screen slides in from right
+            // Incoming virtual chat screen slides in from right (translateX 100% -> 0%)
             drawChatCompositeFrame(ctx, snapshots, {
               mode: recConfig.animationMode,
               scrollY: isManualScroll ? clampedInitialScroll : 0,
@@ -859,8 +1049,8 @@ export default function App() {
               chatElapsed: 0,
             });
           } else {
-            if (hasIntro && introEl && !introPausedAtTransition) {
-              introEl.pause();
+            if (hasIntro && !introPausedAtTransition) {
+              if (introVideoEl) introVideoEl.pause();
               introPausedAtTransition = true;
             }
 
@@ -955,12 +1145,18 @@ export default function App() {
       }
     },
     [
+      activePlatform,
+      config.avatarUrl,
+      config.otherName,
       config.platform,
       config.recordingConfig,
+      config.verifiedBadge,
+      introMediaType,
       introVideoDuration,
       introVideoUrl,
       isPreviewing,
       isRecording,
+      messages,
       resetPlaybackUiState,
       videoFormat,
     ],
@@ -968,9 +1164,10 @@ export default function App() {
 
   return (
     <div className="relative flex min-h-dvh w-full overflow-x-hidden bg-[#EEF1F5]">
-      {/* Hidden hardware-decoded intro video source for canvas compositing */}
-      {introVideoUrl && (
+      {/* Hidden hardware-decoded intro media source for canvas compositing */}
+      {introVideoUrl && introMediaType === "video" && (
         <video
+          key={introVideoUrl}
           ref={introVideoRef}
           src={introVideoUrl}
           playsInline
@@ -979,9 +1176,24 @@ export default function App() {
           onLoadedMetadata={(e) => {
             const dur = e.currentTarget.duration;
             if (Number.isFinite(dur) && dur > 0) {
-              setIntroVideoDuration(dur);
+              setPlatformIntros((prev) => ({
+                ...prev,
+                [activePlatform]: {
+                  ...prev[activePlatform],
+                  duration: dur,
+                },
+              }));
             }
           }}
+          className="pointer-events-none fixed top-0 left-0 h-px w-px opacity-[0.001]"
+        />
+      )}
+      {introVideoUrl && introMediaType === "image" && (
+        <img
+          key={introVideoUrl}
+          ref={introImageRef}
+          src={introVideoUrl}
+          alt="인트로 이미지"
           className="pointer-events-none fixed top-0 left-0 h-px w-px opacity-[0.001]"
         />
       )}
@@ -1006,9 +1218,11 @@ export default function App() {
             isCapturing={isCapturing}
             introVideoUrl={introVideoUrl}
             introVideoName={introVideoName}
+            introMediaType={introMediaType}
             introVideoDuration={introVideoDuration}
             onUploadIntroVideo={handleUploadIntroVideo}
             onClearIntroVideo={handleClearIntroVideo}
+            onRestoreDefaultIntro={handleRestoreDefaultIntro}
             videoFormat={videoFormat}
             onChangeVideoFormat={setVideoFormat}
             isRecording={isRecording}

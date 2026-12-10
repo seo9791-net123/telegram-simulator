@@ -26,11 +26,14 @@ import type {
   BurstMode,
   ChatConfig,
   ChatMessage,
+  KakaoIntroMaskConfig,
   ReadStatus,
   RecordingConfig,
   ScrollModeType,
   ScrollSpeedPreset,
   SenderType,
+  TelegramExtraChatRow,
+  TelegramIntroMaskConfig,
   VideoAnimationMode,
   VideoTransitionType,
 } from "../types";
@@ -39,7 +42,10 @@ import {
   BURST_MODE_OPTIONS,
   DEFAULT_AVATAR_CASUAL,
   DEFAULT_AVATAR_KIM,
+  DEFAULT_KAKAO_INTRO_MASK,
   DEFAULT_RECORDING_CONFIG,
+  DEFAULT_TELEGRAM_INTRO_MASK,
+  formatKakaoTime,
   TONE_OPTIONS,
   TOPIC_PRESETS,
 } from "../types";
@@ -64,9 +70,11 @@ interface ControlPanelProps {
   isCapturing: boolean;
   introVideoUrl: string | null;
   introVideoName: string | null;
+  introMediaType?: "video" | "image";
   introVideoDuration: number;
   onUploadIntroVideo: (file: File) => void;
   onClearIntroVideo: () => void;
+  onRestoreDefaultIntro?: () => void;
   videoFormat: VideoFormatPreference;
   onChangeVideoFormat: (fmt: VideoFormatPreference) => void;
   isRecording: boolean;
@@ -102,9 +110,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   isCapturing,
   introVideoUrl,
   introVideoName,
+  introMediaType = "video",
   introVideoDuration,
   onUploadIntroVideo,
   onClearIntroVideo,
+  onRestoreDefaultIntro,
   videoFormat,
   onChangeVideoFormat,
   isRecording,
@@ -149,9 +159,22 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const introVideoInputRef = useRef<HTMLInputElement | null>(null);
   const introPreviewVideoRef = useRef<HTMLVideoElement | null>(null);
 
+  const [showKakaoMaskPreview, setShowKakaoMaskPreview] = useState(true);
+  const [showTelegramMaskPreview, setShowTelegramMaskPreview] = useState(true);
+
   const recConfig: RecordingConfig = {
     ...DEFAULT_RECORDING_CONFIG,
     ...(config.recordingConfig || {}),
+  };
+
+  const kakaoMask: KakaoIntroMaskConfig = {
+    ...DEFAULT_KAKAO_INTRO_MASK,
+    ...(recConfig.kakaoMask || {}),
+  };
+
+  const telegramMask: TelegramIntroMaskConfig = {
+    ...DEFAULT_TELEGRAM_INTRO_MASK,
+    ...(recConfig.telegramMask || {}),
   };
 
   const updateRecConfig = (patch: Partial<RecordingConfig>) => {
@@ -162,6 +185,48 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       },
     });
   };
+
+  const updateKakaoMask = (patch: Partial<KakaoIntroMaskConfig>) => {
+    updateRecConfig({
+      kakaoMask: {
+        ...kakaoMask,
+        ...patch,
+      },
+    });
+  };
+
+  const updateTelegramMask = (patch: Partial<TelegramIntroMaskConfig>) => {
+    updateRecConfig({
+      telegramMask: {
+        ...telegramMask,
+        ...patch,
+      },
+    });
+  };
+
+  const updateTelegramExtraRow = (
+    rowId: string,
+    patch: Partial<TelegramExtraChatRow>,
+  ) => {
+    updateTelegramMask({
+      extraChats: telegramMask.extraChats.map((row) =>
+        row.id === rowId ? { ...row, ...patch } : row,
+      ),
+    });
+  };
+
+  const lastMessage =
+    messages.length > 0 ? messages[messages.length - 1] : null;
+  const autoLastMsgText = !lastMessage
+    ? "메시지를 보냈습니다."
+    : lastMessage.type === "image"
+      ? lastMessage.text || "사진을 보냈습니다."
+      : lastMessage.type === "file"
+        ? lastMessage.fileName || "파일을 보냈습니다."
+        : lastMessage.text;
+  const autoLastMsgTime = lastMessage
+    ? formatKakaoTime(lastMessage.time)
+    : "16:12";
 
   const selectedMessage =
     messages.find((m) => m.id === selectedMessageId) ?? null;
@@ -488,7 +553,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             )}
           </div>
 
-          {/* Intro Video Upload Card */}
+          {/* Intro Media Upload Card */}
           <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <div className="flex items-center justify-between gap-2">
               <button
@@ -499,26 +564,37 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 <Film className="h-3.5 w-3.5 text-[#007AFF]" />
                 <span>
                   {introVideoUrl
-                    ? "인트로 영상 교체"
+                    ? "인트로 영상/이미지 교체"
                     : "🎬 인트로 화면 녹화 영상 업로드"}
                 </span>
               </button>
-              {introVideoUrl && (
+              {introVideoUrl ? (
                 <button
                   type="button"
                   onClick={onClearIntroVideo}
-                  title="인트로 영상 제거"
+                  title="인트로 제거"
                   className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-600 hover:bg-rose-100"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
+              ) : (
+                onRestoreDefaultIntro && (
+                  <button
+                    type="button"
+                    onClick={onRestoreDefaultIntro}
+                    title="기본 인트로 복원"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    기본 복원
+                  </button>
+                )
               )}
             </div>
 
             <input
               ref={introVideoInputRef}
               type="file"
-              accept="video/*"
+              accept="video/*,image/*"
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -528,7 +604,9 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             />
 
             <p className="text-[11px] leading-snug text-slate-500">
-              실제 앱 실행·목록 클릭 직전까지의 녹화 영상(4~5초)을 올리면 지정한 시점에 가상 대화창으로 자연스럽게 이어집니다.
+              {config.platform === "kakaotalk"
+                ? "카카오톡 모드 전용 인트로가 연결되어 있습니다. 실제 카카오톡 실행·목록 녹화 영상을 올리면 바로 교체됩니다."
+                : "텔레그램 모드 기본 인트로 영상이 연결되어 있습니다. 지정한 전환 시점에 가상 대화창으로 자연스럽게 이어집니다."}
             </p>
 
             {introVideoUrl && (
@@ -538,18 +616,193 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     {introVideoName || "intro.mp4"}
                   </span>
                   <span className="tabular-nums text-slate-500">
-                    총 길이 {introVideoDuration > 0 ? `${introVideoDuration.toFixed(1)}초` : "확인중"}
+                    {introMediaType === "image"
+                      ? "정지 이미지 인트로"
+                      : `총 길이 ${introVideoDuration > 0 ? `${introVideoDuration.toFixed(1)}초` : "확인중"}`}
                   </span>
                 </div>
 
-                <video
-                  ref={introPreviewVideoRef}
-                  src={introVideoUrl}
-                  controls
-                  playsInline
-                  muted
-                  className="max-h-[150px] w-full rounded-lg border border-slate-200 bg-black object-contain"
-                />
+                {introMediaType === "image" ? (
+                  <img
+                    src={introVideoUrl}
+                    alt={introVideoName || "인트로 이미지"}
+                    className="max-h-[150px] w-full rounded-lg border border-slate-200 bg-black object-contain"
+                  />
+                ) : (
+                  <div className="relative mx-auto w-full overflow-hidden rounded-lg border border-slate-200 bg-black">
+                    <video
+                      ref={introPreviewVideoRef}
+                      src={introVideoUrl}
+                      controls
+                      playsInline
+                      muted
+                      className="mx-auto max-h-[240px] w-full object-contain"
+                    />
+                    {config.platform === "kakaotalk" &&
+                      kakaoMask.enabled &&
+                      showKakaoMaskPreview && (
+                        <div className="pointer-events-none absolute inset-0 flex justify-center">
+                          <div className="relative aspect-[390/844] h-full overflow-hidden">
+                            {/* Top Blur Band */}
+                            <div
+                              className="absolute inset-x-0 top-0 bg-white/15 backdrop-blur-[4px]"
+                              style={{
+                                height: `${(kakaoMask.highlightY / 844) * 100}%`,
+                              }}
+                            />
+                            {/* Center Highlight / Overridden Row */}
+                            <div
+                              className="absolute inset-x-0 flex items-center justify-between border-y border-[#007AFF]/70 px-[4%] shadow-xs"
+                              style={{
+                                top: `${(kakaoMask.highlightY / 844) * 100}%`,
+                                height: `${(kakaoMask.highlightHeight / 844) * 100}%`,
+                                backgroundColor: kakaoMask.overrideRow
+                                  ? "#FFFFFF"
+                                  : "transparent",
+                              }}
+                            >
+                              {kakaoMask.overrideRow && (
+                                <>
+                                  <div className="flex min-w-0 flex-1 items-center gap-[6%]">
+                                    <div className="aspect-square h-[68%] shrink-0 overflow-hidden rounded-[32%] bg-[#9BD4D0]">
+                                      {config.avatarUrl ? (
+                                        <img
+                                          src={config.avatarUrl}
+                                          alt=""
+                                          className="h-full w-full object-cover"
+                                        />
+                                      ) : null}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="truncate text-[6.5px] leading-tight font-semibold text-[#111111]">
+                                        {config.otherName || "김소희"}
+                                      </div>
+                                      <div className="truncate text-[5.5px] leading-tight text-[#737B84]">
+                                        {kakaoMask.previewText || autoLastMsgText}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="ml-1 flex shrink-0 flex-col items-end">
+                                    <span className="text-[5px] text-[#9CA3AF]">
+                                      {kakaoMask.previewTime || autoLastMsgTime}
+                                    </span>
+                                    {kakaoMask.unreadBadge?.trim() && (
+                                      <span className="mt-0.5 rounded-full bg-[#F44D36] px-1 text-[4.5px] font-bold text-white">
+                                        {kakaoMask.unreadBadge.trim()}
+                                      </span>
+                                    )}
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                            {/* Bottom Blur Band */}
+                            <div
+                              className="absolute inset-x-0 bottom-0 bg-white/15 backdrop-blur-[4px]"
+                              style={{
+                                top: `${((kakaoMask.highlightY + kakaoMask.highlightHeight) / 844) * 100}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                    {(config.platform || "telegram") === "telegram" &&
+                      telegramMask.enabled &&
+                      showTelegramMaskPreview && (
+                        <div className="pointer-events-none absolute inset-0 flex justify-center">
+                          <div className="relative aspect-[390/844] h-full overflow-hidden">
+                            {/* Crisp Row 1 Override */}
+                            <div
+                              className="absolute inset-x-0 flex items-center justify-between border-y border-[#007AFF]/70 bg-white px-[3.5%]"
+                              style={{
+                                top: `${(telegramMask.rowY / 844) * 100}%`,
+                                height: `${(telegramMask.rowHeight / 844) * 100}%`,
+                              }}
+                            >
+                              <div className="flex min-w-0 flex-1 items-center gap-[6%]">
+                                <div className="aspect-square h-[74%] shrink-0 overflow-hidden rounded-full bg-[#3390EC]">
+                                  {config.avatarUrl ? (
+                                    <img
+                                      src={config.avatarUrl}
+                                      alt=""
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : null}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-0.5">
+                                    <span className="truncate text-[6px] leading-tight font-semibold text-black">
+                                      {telegramMask.mainTitle ||
+                                        config.otherName ||
+                                        "김부장·12/10 105팀 예약중"}
+                                    </span>
+                                    {(telegramMask.showVerifiedBadge ??
+                                      config.verifiedBadge !== false) && (
+                                      <span className="inline-block h-[4.5px] w-[4.5px] shrink-0 rounded-full bg-[#3390EC]" />
+                                    )}
+                                  </div>
+                                  <div className="truncate text-[5px] leading-tight text-[#8E8E93]">
+                                    {telegramMask.mainPreviewText ||
+                                      autoLastMsgText}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="ml-1 shrink-0 self-start pt-[2px] text-[4.5px] text-[#8E8E93]">
+                                {telegramMask.mainTime || "03/10"}
+                              </span>
+                            </div>
+
+                            {/* Blurred Extra Chat Rows below Row 1 */}
+                            {telegramMask.extraRowCount > 0 && (
+                              <div
+                                className="absolute inset-x-0 overflow-hidden bg-white"
+                                style={{
+                                  top: `${((telegramMask.rowY + telegramMask.rowHeight) / 844) * 100}%`,
+                                  bottom: `${((844 - 746) / 844) * 100}%`,
+                                }}
+                              >
+                                <div
+                                  className="space-y-0"
+                                  style={{
+                                    filter: `blur(${Math.max(0, telegramMask.blurRadius * 0.42)}px)`,
+                                  }}
+                                >
+                                  {telegramMask.extraChats
+                                    .slice(0, telegramMask.extraRowCount)
+                                    .map((row) => (
+                                      <div
+                                        key={row.id}
+                                        className="flex h-[20px] items-center justify-between border-b border-slate-100 px-[3.5%]"
+                                      >
+                                        <div className="flex min-w-0 flex-1 items-center gap-[6%]">
+                                          <div
+                                            className="h-[14px] w-[14px] shrink-0 rounded-full"
+                                            style={{
+                                              backgroundColor: row.avatarColor,
+                                            }}
+                                          />
+                                          <div className="min-w-0 flex-1">
+                                            <div className="truncate text-[5.5px] font-semibold text-black">
+                                              {row.name}
+                                            </div>
+                                            <div className="truncate text-[4.5px] text-[#8E8E93]">
+                                              {row.message}
+                                            </div>
+                                          </div>
+                                        </div>
+                                        <span className="ml-1 text-[4.5px] text-[#8E8E93]">
+                                          {row.time}
+                                        </span>
+                                      </div>
+                                    ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between gap-2">
                   <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] font-medium text-slate-700 select-none">
@@ -564,27 +817,45 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     <span>녹화 시 인트로 포함</span>
                   </label>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const vid = introPreviewVideoRef.current;
-                      if (!vid) return;
-                      const sec = Number(vid.currentTime.toFixed(1));
-                      updateRecConfig({
-                        transitionTime: Math.max(0.5, sec),
-                        includeIntro: true,
-                      });
-                    }}
-                    className="rounded-md border border-[#007AFF]/30 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-[#007AFF] hover:bg-blue-100"
-                  >
-                    현재 재생 위치로 전환 시점 지정
-                  </button>
+                  {introMediaType === "video" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const vid = introPreviewVideoRef.current;
+                        if (!vid) return;
+                        const sec = Math.max(
+                          0.5,
+                          Number(vid.currentTime.toFixed(1)),
+                        );
+                        updateRecConfig({
+                          transitionTime: sec,
+                          includeIntro: true,
+                          ...(config.platform === "kakaotalk"
+                            ? {
+                                kakaoMask: {
+                                  ...kakaoMask,
+                                  blurEnd: sec,
+                                },
+                              }
+                            : {
+                                telegramMask: {
+                                  ...telegramMask,
+                                  listEnd: sec,
+                                },
+                              }),
+                        });
+                      }}
+                      className="rounded-md border border-[#007AFF]/30 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-[#007AFF] hover:bg-blue-100"
+                    >
+                      현재 재생 위치로 전환 시점 지정
+                    </button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                      전환 시점 (초)
+                      전환(방 터치) 시점 (초)
                     </label>
                     <input
                       type="number"
@@ -592,14 +863,28 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       max={Math.max(30, introVideoDuration || 30)}
                       step={0.1}
                       value={recConfig.transitionTime}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const val = Math.max(
+                          0.5,
+                          Number(e.target.value) || 0.5,
+                        );
                         updateRecConfig({
-                          transitionTime: Math.max(
-                            0.5,
-                            Number(e.target.value) || 0.5,
-                          ),
-                        })
-                      }
+                          transitionTime: val,
+                          ...(config.platform === "kakaotalk"
+                            ? {
+                                kakaoMask: {
+                                  ...kakaoMask,
+                                  blurEnd: val,
+                                },
+                              }
+                            : {
+                                telegramMask: {
+                                  ...telegramMask,
+                                  listEnd: val,
+                                },
+                              }),
+                        });
+                      }}
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:outline-none"
                     />
                   </div>
@@ -622,6 +907,539 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     </select>
                   </div>
                 </div>
+
+                {/* KakaoTalk Intro Chat-List Blur Mask & 1-Row Override Controls */}
+                {config.platform === "kakaotalk" && (
+                  <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-slate-800 select-none">
+                        <input
+                          type="checkbox"
+                          checked={kakaoMask.enabled}
+                          onChange={(e) =>
+                            updateKakaoMask({ enabled: e.target.checked })
+                          }
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-[#007AFF]"
+                        />
+                        <span>목록 1줄 강조 & 나머지 블러</span>
+                      </label>
+
+                      <div className="flex items-center gap-1">
+                        {introMediaType === "video" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const vid = introPreviewVideoRef.current;
+                              if (vid) {
+                                vid.pause();
+                                vid.currentTime = Math.min(
+                                  Math.max(0, (kakaoMask.blurStart + kakaoMask.blurEnd) / 2),
+                                  vid.duration || 5.2,
+                                );
+                              }
+                              setShowKakaoMaskPreview(true);
+                            }}
+                            className="rounded border border-amber-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-amber-100"
+                          >
+                            목록 프레임 보기
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowKakaoMaskPreview((prev) => !prev)
+                          }
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                            showKakaoMaskPreview
+                              ? "border-[#007AFF]/40 bg-blue-50 text-[#007AFF]"
+                              : "border-slate-200 bg-white text-slate-500"
+                          }`}
+                        >
+                          가이드 {showKakaoMaskPreview ? "ON" : "OFF"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {kakaoMask.enabled && (
+                      <div className="space-y-2 border-t border-amber-200/70 pt-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-medium text-slate-600">
+                              블러 시작 (초)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={30}
+                              step={0.1}
+                              value={kakaoMask.blurStart}
+                              onChange={(e) =>
+                                updateKakaoMask({
+                                  blurStart: Math.max(
+                                    0,
+                                    Number(e.target.value) || 0,
+                                  ),
+                                })
+                              }
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11.5px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-medium text-slate-600">
+                              블러 종료 (초)
+                            </label>
+                            <input
+                              type="number"
+                              min={0.5}
+                              max={30}
+                              step={0.1}
+                              value={kakaoMask.blurEnd}
+                              onChange={(e) =>
+                                updateKakaoMask({
+                                  blurEnd: Math.max(
+                                    0.5,
+                                    Number(e.target.value) || 0.5,
+                                  ),
+                                })
+                              }
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11.5px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px] font-medium text-slate-600">
+                            <span>강조 1줄 세로 위치 (Y)</span>
+                            <span className="tabular-nums text-slate-800">
+                              {kakaoMask.highlightY}px
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={120}
+                            max={680}
+                            step={2}
+                            value={kakaoMask.highlightY}
+                            onChange={(e) =>
+                              updateKakaoMask({
+                                highlightY: Number(e.target.value),
+                              })
+                            }
+                            className="h-1.5 w-full cursor-pointer accent-[#007AFF]"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <div className="mb-0.5 flex items-center justify-between text-[10.5px] font-medium text-slate-600">
+                              <span>줄 높이</span>
+                              <span className="tabular-nums">
+                                {kakaoMask.highlightHeight}px
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={52}
+                              max={96}
+                              step={2}
+                              value={kakaoMask.highlightHeight}
+                              onChange={(e) =>
+                                updateKakaoMask({
+                                  highlightHeight: Number(e.target.value),
+                                })
+                              }
+                              className="h-1.5 w-full cursor-pointer accent-[#007AFF]"
+                            />
+                          </div>
+                          <div>
+                            <div className="mb-0.5 flex items-center justify-between text-[10.5px] font-medium text-slate-600">
+                              <span>블러 강도</span>
+                              <span className="tabular-nums">
+                                {kakaoMask.blurRadius}px
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={4}
+                              max={18}
+                              step={1}
+                              value={kakaoMask.blurRadius}
+                              onChange={(e) =>
+                                updateKakaoMask({
+                                  blurRadius: Number(e.target.value),
+                                })
+                              }
+                              className="h-1.5 w-full cursor-pointer accent-[#007AFF]"
+                            />
+                          </div>
+                        </div>
+
+                        <label className="flex cursor-pointer items-center gap-1.5 pt-0.5 text-[11px] font-medium text-slate-700 select-none">
+                          <input
+                            type="checkbox"
+                            checked={kakaoMask.overrideRow}
+                            onChange={(e) =>
+                              updateKakaoMask({ overrideRow: e.target.checked })
+                            }
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-[#007AFF]"
+                          />
+                          <span>
+                            중앙 줄을 가상 채팅방({config.otherName || "김소희"})으로 덮어쓰기
+                          </span>
+                        </label>
+
+                        {kakaoMask.overrideRow && (
+                          <div className="space-y-1.5 rounded-lg border border-amber-200/80 bg-white/80 p-2">
+                            <input
+                              type="text"
+                              value={kakaoMask.previewText}
+                              onChange={(e) =>
+                                updateKakaoMask({ previewText: e.target.value })
+                              }
+                              placeholder={`미리보기 글 (비우면 자동: ${autoLastMsgText.slice(0, 14)}...)`}
+                              className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-[11.5px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                            />
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <input
+                                type="text"
+                                value={kakaoMask.previewTime}
+                                onChange={(e) =>
+                                  updateKakaoMask({
+                                    previewTime: e.target.value,
+                                  })
+                                }
+                                placeholder={`시간 (자동: ${autoLastMsgTime})`}
+                                className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-[11.5px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                              />
+                              <input
+                                type="text"
+                                value={kakaoMask.unreadBadge}
+                                onChange={(e) =>
+                                  updateKakaoMask({
+                                    unreadBadge: e.target.value,
+                                  })
+                                }
+                                placeholder="배지 수 (예: 1)"
+                                className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-[11.5px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Telegram Intro Chat-List Row 1 Editor & Blurred Extra Rows Controls */}
+                {(config.platform || "telegram") === "telegram" && (
+                  <div className="space-y-2.5 rounded-xl border border-sky-200 bg-sky-50/70 p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-slate-800 select-none">
+                        <input
+                          type="checkbox"
+                          checked={telegramMask.enabled}
+                          onChange={(e) =>
+                            updateTelegramMask({ enabled: e.target.checked })
+                          }
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-[#007AFF]"
+                        />
+                        <span>목록 1번방 편집 & 하단 블러 목록</span>
+                      </label>
+
+                      <div className="flex items-center gap-1">
+                        {introMediaType === "video" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const vid = introPreviewVideoRef.current;
+                              if (vid) {
+                                vid.pause();
+                                vid.currentTime = Math.min(
+                                  Math.max(
+                                    0,
+                                    (telegramMask.listStart +
+                                      telegramMask.listEnd) /
+                                      2,
+                                  ),
+                                  vid.duration || 3.2,
+                                );
+                              }
+                              setShowTelegramMaskPreview(true);
+                            }}
+                            className="rounded border border-sky-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-sky-100"
+                          >
+                            목록 프레임 보기
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowTelegramMaskPreview((prev) => !prev)
+                          }
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                            showTelegramMaskPreview
+                              ? "border-[#007AFF]/40 bg-blue-50 text-[#007AFF]"
+                              : "border-slate-200 bg-white text-slate-500"
+                          }`}
+                        >
+                          가이드 {showTelegramMaskPreview ? "ON" : "OFF"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {telegramMask.enabled && (
+                      <div className="space-y-2.5 border-t border-sky-200/70 pt-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-medium text-slate-600">
+                              목록 구간 시작 (초)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={30}
+                              step={0.1}
+                              value={telegramMask.listStart}
+                              onChange={(e) =>
+                                updateTelegramMask({
+                                  listStart: Math.max(
+                                    0,
+                                    Number(e.target.value) || 0,
+                                  ),
+                                })
+                              }
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11.5px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-0.5 block text-[10.5px] font-medium text-slate-600">
+                              목록 구간 종료 (초)
+                            </label>
+                            <input
+                              type="number"
+                              min={0.5}
+                              max={30}
+                              step={0.1}
+                              value={telegramMask.listEnd}
+                              onChange={(e) =>
+                                updateTelegramMask({
+                                  listEnd: Math.max(
+                                    0.5,
+                                    Number(e.target.value) || 0.5,
+                                  ),
+                                })
+                              }
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11.5px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <div className="mb-0.5 flex items-center justify-between text-[10.5px] font-medium text-slate-600">
+                              <span>1번방 위치 (Y)</span>
+                              <span className="tabular-nums text-slate-800">
+                                {telegramMask.rowY}px
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={130}
+                              max={320}
+                              step={2}
+                              value={telegramMask.rowY}
+                              onChange={(e) =>
+                                updateTelegramMask({
+                                  rowY: Number(e.target.value),
+                                })
+                              }
+                              className="h-1.5 w-full cursor-pointer accent-[#007AFF]"
+                            />
+                          </div>
+                          <div>
+                            <div className="mb-0.5 flex items-center justify-between text-[10.5px] font-medium text-slate-600">
+                              <span>줄 높이</span>
+                              <span className="tabular-nums">
+                                {telegramMask.rowHeight}px
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={56}
+                              max={92}
+                              step={2}
+                              value={telegramMask.rowHeight}
+                              onChange={(e) =>
+                                updateTelegramMask({
+                                  rowHeight: Number(e.target.value),
+                                })
+                              }
+                              className="h-1.5 w-full cursor-pointer accent-[#007AFF]"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Main Row 1 Editable Fields */}
+                        <div className="space-y-1.5 rounded-lg border border-sky-200/80 bg-white/90 p-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-semibold text-slate-700">
+                              1번(메인) 채팅방 덮어쓰기
+                            </span>
+                            <label className="flex cursor-pointer items-center gap-1 text-[10.5px] font-medium text-slate-600 select-none">
+                              <input
+                                type="checkbox"
+                                checked={telegramMask.showVerifiedBadge}
+                                onChange={(e) =>
+                                  updateTelegramMask({
+                                    showVerifiedBadge: e.target.checked,
+                                  })
+                                }
+                                className="h-3 w-3 rounded border-slate-300 text-[#007AFF]"
+                              />
+                              <span>파란 인증배지</span>
+                            </label>
+                          </div>
+
+                          <input
+                            type="text"
+                            value={telegramMask.mainTitle}
+                            onChange={(e) =>
+                              updateTelegramMask({ mainTitle: e.target.value })
+                            }
+                            placeholder={`제목 (비우면 자동: ${config.otherName || "김부장·12/10 105팀 예약중"})`}
+                            className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-[11.5px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                          />
+
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <input
+                              type="text"
+                              value={telegramMask.mainPreviewText}
+                              onChange={(e) =>
+                                updateTelegramMask({
+                                  mainPreviewText: e.target.value,
+                                })
+                              }
+                              placeholder={`미리보기 (자동: ${autoLastMsgText.slice(0, 10)}..)`}
+                              className="col-span-2 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11.5px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={telegramMask.mainTime}
+                              onChange={(e) =>
+                                updateTelegramMask({ mainTime: e.target.value })
+                              }
+                              placeholder="03/10"
+                              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-center text-[11.5px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Bottom Extra Blurred Chat Rows */}
+                        <div className="space-y-1.5 rounded-lg border border-sky-200/80 bg-white/90 p-2">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <div className="mb-0.5 flex items-center justify-between text-[10.5px] font-medium text-slate-600">
+                                <span>하단 블러 목록 수</span>
+                                <span className="tabular-nums font-semibold text-slate-800">
+                                  {telegramMask.extraRowCount}개
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0}
+                                max={telegramMask.extraChats.length}
+                                step={1}
+                                value={telegramMask.extraRowCount}
+                                onChange={(e) =>
+                                  updateTelegramMask({
+                                    extraRowCount: Number(e.target.value),
+                                  })
+                                }
+                                className="h-1.5 w-full cursor-pointer accent-[#007AFF]"
+                              />
+                            </div>
+                            <div>
+                              <div className="mb-0.5 flex items-center justify-between text-[10.5px] font-medium text-slate-600">
+                                <span>블러(모자이크) 강도</span>
+                                <span className="tabular-nums font-semibold text-slate-800">
+                                  {telegramMask.blurRadius}px
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0}
+                                max={14}
+                                step={1}
+                                value={telegramMask.blurRadius}
+                                onChange={(e) =>
+                                  updateTelegramMask({
+                                    blurRadius: Number(e.target.value),
+                                  })
+                                }
+                                className="h-1.5 w-full cursor-pointer accent-[#007AFF]"
+                              />
+                            </div>
+                          </div>
+
+                          {telegramMask.extraRowCount > 0 && (
+                            <div className="max-h-[170px] space-y-1 overflow-y-auto pt-1 pr-0.5">
+                              {telegramMask.extraChats
+                                .slice(0, telegramMask.extraRowCount)
+                                .map((row, idx) => (
+                                  <div
+                                    key={row.id}
+                                    className="grid grid-cols-12 items-center gap-1 rounded border border-slate-100 bg-slate-50/70 p-1"
+                                  >
+                                    <span
+                                      className="col-span-1 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                                      style={{
+                                        backgroundColor: row.avatarColor,
+                                      }}
+                                    >
+                                      {idx + 2}
+                                    </span>
+                                    <input
+                                      type="text"
+                                      value={row.name}
+                                      onChange={(e) =>
+                                        updateTelegramExtraRow(row.id, {
+                                          name: e.target.value,
+                                        })
+                                      }
+                                      placeholder="방 이름"
+                                      className="col-span-4 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10.5px] text-slate-800 focus:border-[#007AFF] focus:outline-none"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={row.message}
+                                      onChange={(e) =>
+                                        updateTelegramExtraRow(row.id, {
+                                          message: e.target.value,
+                                        })
+                                      }
+                                      placeholder="미리보기 내용"
+                                      className="col-span-5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10.5px] text-slate-600 focus:border-[#007AFF] focus:outline-none"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={row.time}
+                                      onChange={(e) =>
+                                        updateTelegramExtraRow(row.id, {
+                                          time: e.target.value,
+                                        })
+                                      }
+                                      placeholder="시간"
+                                      className="col-span-2 rounded border border-slate-200 bg-white px-1 py-0.5 text-center text-[10px] tabular-nums text-slate-500 focus:border-[#007AFF] focus:outline-none"
+                                    />
+                                  </div>
+                                ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
