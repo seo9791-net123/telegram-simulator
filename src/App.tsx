@@ -65,15 +65,15 @@ interface IntroMediaEntry {
 
 const BUILT_IN_INTROS: Record<ChatPlatform, IntroMediaEntry> = {
   telegram: {
-    url: "/assets/aistudio/1796916164825_136570948476260518_6123199625699367354_84134c8f.mp4",
-    name: "텔레그램 기본 인트로.mp4",
+    url: null,
+    name: null,
     mediaType: "video",
     duration: 0,
     isBlob: false,
   },
   kakaotalk: {
-    url: "/assets/aistudio/1796915704173_136570948476260518_6123199625699367354_172e5a03.mp4",
-    name: "카카오톡 기본 인트로.mp4",
+    url: null,
+    name: null,
     mediaType: "video",
     duration: 0,
     isBlob: false,
