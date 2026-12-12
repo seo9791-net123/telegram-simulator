@@ -11,7 +11,14 @@ import {
   ArrowLeftRight,
   FileText,
 } from "lucide-react";
-import type { ChatConfig, ChatMessage, ReadStatus, SenderType } from "../types";
+import {
+  applyTimePeriod,
+  formatChatMessageTime,
+  type ChatConfig,
+  type ChatMessage,
+  type ReadStatus,
+  type SenderType,
+} from "../types";
 import { TelegramWallpaperBg, DEFAULT_TELEGRAM_PRESETS } from "./TelegramWallpaperBg";
 
 interface TelegramScreenProps {
@@ -25,6 +32,7 @@ interface TelegramScreenProps {
   onDeleteMessage: (id: string) => void;
   onMoveMessage: (id: string, direction: "up" | "down") => void;
   onInsertMessageAfter: (afterId: string) => void;
+  onInsertDateAfter?: (afterId: string) => void;
   onReorderMessages: (fromIndex: number, toIndex: number) => void;
   onQuickSendMessage: (text: string, sender?: SenderType) => void;
   onQuickImageAttach?: (file: File) => void;
@@ -33,13 +41,16 @@ interface TelegramScreenProps {
   screenRef: React.RefObject<HTMLDivElement | null>;
 }
 
-const TelegramCheckIcon: React.FC<{ status: ReadStatus }> = ({ status }) => {
+const TelegramCheckIcon: React.FC<{ status: ReadStatus; scale?: number }> = ({
+  status,
+  scale = 1,
+}) => {
   if (status === "none") return null;
   if (status === "sent") {
     return (
       <svg
-        width="13"
-        height="11"
+        width={Math.round(13 * scale * 10) / 10}
+        height={Math.round(11 * scale * 10) / 10}
         viewBox="0 0 13 11"
         fill="none"
         className="inline-block shrink-0"
@@ -57,8 +68,8 @@ const TelegramCheckIcon: React.FC<{ status: ReadStatus }> = ({ status }) => {
   }
   return (
     <svg
-      width="16"
-      height="11"
+      width={Math.round(16 * scale * 10) / 10}
+      height={Math.round(11 * scale * 10) / 10}
       viewBox="0 0 16 11"
       fill="none"
       className="inline-block shrink-0"
@@ -204,6 +215,7 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
   onDeleteMessage,
   onMoveMessage,
   onInsertMessageAfter,
+  onInsertDateAfter,
   onReorderMessages,
   onQuickSendMessage,
   onQuickImageAttach,
@@ -292,12 +304,8 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
   return (
     <div
       ref={screenRef}
-      className={`telegram-ios-font relative flex shrink-0 flex-col overflow-hidden select-none ${
+      className={`telegram-ios-font relative flex h-full w-full shrink-0 flex-col overflow-hidden select-none sm:h-[844px] sm:w-[390px] ${
         isDarkTheme ? "bg-[#18222D] text-white" : "bg-[#C8DAB8] text-black"
-      } ${
-        isCapturing
-          ? "h-[844px] w-[390px]"
-          : "h-full w-full sm:h-[844px] sm:w-[390px]"
       }`}
     >
       {/* Background Layer (full-bleed behind floating glass header & footer) */}
@@ -338,28 +346,6 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
             <span className="text-[15px] font-semibold tracking-[-0.02em] text-black tabular-nums">
               {config.statusBarTime || "15:36"}
             </span>
-          </div>
-
-          {/* Center: Blue Capsule with Paper Plane + 'TELEGRAM' */}
-          <div className="flex items-center justify-center">
-            <div className="flex h-[22px] items-center justify-center gap-[4.5px] rounded-full bg-[#1A84F0] px-2.5 shadow-[0_1px_2px_rgba(26,132,240,0.28)]">
-              <svg
-                width="11"
-                height="10"
-                viewBox="0 0 14 12"
-                fill="none"
-                aria-hidden="true"
-                className="-ml-[1px] shrink-0"
-              >
-                <path
-                  d="M12.9 1.2L1.2 5.7C0.6 5.95 0.65 6.45 1.15 6.6L4.1 7.52L10.95 3.2C11.27 3 11.57 3.11 11.33 3.33L5.78 8.34L5.56 11.18C5.85 11.18 5.98 11.05 6.14 10.9L7.6 9.48L10.63 11.72C11.19 12.03 11.59 11.87 11.73 11.2L13.7 1.92C13.88 1.2 13.42 0.99 12.9 1.2Z"
-                  fill="#FFFFFF"
-                />
-              </svg>
-              <span className="text-[10.5px] font-bold tracking-[0.04em] text-white">
-                TELEGRAM
-              </span>
-            </div>
           </div>
 
           {/* Right: Cellular, Wi-Fi, Battery */}
@@ -540,9 +526,30 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
               const prev = idx > 0 ? displayedList[idx - 1] : null;
               const next =
                 idx < displayedList.length - 1 ? displayedList[idx + 1] : null;
-              const isSameAsPrev = prev?.sender === msg.sender;
-              const isLastInGroup = next?.sender !== msg.sender;
+              const isDateDivider = msg.type === "date";
+              const isSameAsPrev = Boolean(
+                !isDateDivider &&
+                  prev &&
+                  prev.type !== "date" &&
+                  prev.sender === msg.sender,
+              );
+              const isLastInGroup = Boolean(
+                !isDateDivider &&
+                  (!next || next.type === "date" || next.sender !== msg.sender),
+              );
               const isMe = msg.sender === "me";
+              const isPurePhoto =
+                msg.type === "image" && Boolean(msg.imageUrl) && !msg.text;
+              const timeFontSize = Math.min(
+                18,
+                Math.max(8, config.timeFontSize ?? 11),
+              );
+              const timeScale = Math.max(0.75, timeFontSize / 11);
+              const formattedTime = formatChatMessageTime(
+                msg.time,
+                config.timeFormat || "auto",
+                "telegram",
+              );
               const isSelected = showAdminUi && selectedMessageId === msg.id;
               const isInlineEditing = showAdminUi && inlineEditingId === msg.id;
 
@@ -577,8 +584,12 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                     setInlineEditingId(msg.id);
                   }}
                   className={`group relative flex flex-col px-[10px] ${
-                    isMe ? "items-end" : "items-start"
-                  } ${isSameAsPrev ? "mt-[2.5px]" : "mt-[9px]"} ${
+                    isDateDivider
+                      ? "my-[9px] items-center"
+                      : `${isMe ? "items-end" : "items-start"} ${
+                          isSameAsPrev ? "mt-[2.5px]" : "mt-[9px]"
+                        }`
+                  } ${
                     visibleMessageCount !== undefined ? "animate-chat-pop" : ""
                   } ${
                     dragOverIndex === idx
@@ -615,21 +626,23 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                     >
                       <ArrowDown className="h-3 w-3" />
                     </button>
-                    <button
-                      type="button"
-                      title="발신자 전환"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const nextSender = isMe ? "other" : "me";
-                        onUpdateMessage(msg.id, {
-                          sender: nextSender,
-                          readStatus: nextSender === "me" ? "read" : "none",
-                        });
-                      }}
-                      className="rounded p-1 hover:bg-white/15"
-                    >
-                      <ArrowLeftRight className="h-3 w-3" />
-                    </button>
+                    {!isDateDivider && (
+                      <button
+                        type="button"
+                        title="발신자 전환"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const nextSender = isMe ? "other" : "me";
+                          onUpdateMessage(msg.id, {
+                            sender: nextSender,
+                            readStatus: nextSender === "me" ? "read" : "none",
+                          });
+                        }}
+                        className="rounded p-1 hover:bg-white/15"
+                      >
+                        <ArrowLeftRight className="h-3 w-3" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       title="아래에 말풍선 추가"
@@ -641,30 +654,47 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                     >
                       <Plus className="h-3 w-3" />
                     </button>
-                    <button
-                      type="button"
-                      title="사진 첨부"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveUploadMsgId(msg.id);
-                        photoInputRef.current?.click();
-                      }}
-                      className="rounded px-1.5 py-1 text-[12px] leading-none hover:bg-white/15"
-                    >
-                      📷
-                    </button>
-                    <button
-                      type="button"
-                      title="파일 첨부"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveUploadMsgId(msg.id);
-                        fileUploadInputRef.current?.click();
-                      }}
-                      className="rounded px-1.5 py-1 text-[12px] leading-none hover:bg-white/15"
-                    >
-                      📎
-                    </button>
+                    {onInsertDateAfter && (
+                      <button
+                        type="button"
+                        title="아래에 날짜 추가"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onInsertDateAfter(msg.id);
+                        }}
+                        className="rounded px-1.5 py-1 text-[12px] leading-none hover:bg-white/15"
+                      >
+                        📅
+                      </button>
+                    )}
+                    {!isDateDivider && (
+                      <>
+                        <button
+                          type="button"
+                          title="사진 첨부"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveUploadMsgId(msg.id);
+                            photoInputRef.current?.click();
+                          }}
+                          className="rounded px-1.5 py-1 text-[12px] leading-none hover:bg-white/15"
+                        >
+                          📷
+                        </button>
+                        <button
+                          type="button"
+                          title="파일 첨부"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveUploadMsgId(msg.id);
+                            fileUploadInputRef.current?.click();
+                          }}
+                          className="rounded px-1.5 py-1 text-[12px] leading-none hover:bg-white/15"
+                        >
+                          📎
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       title="삭제"
@@ -681,91 +711,154 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
 
                 {/* Inline Editor Card when clicked in Admin Mode */}
                 {isInlineEditing ? (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-[310px] rounded-2xl border border-[#007AFF]/40 bg-white p-2.5 shadow-lg"
-                  >
-                    <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                      <span>말풍선 인라인 수정</span>
-                      <button
-                        type="button"
-                        onClick={() => setInlineEditingId(null)}
-                        className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={msg.text}
-                      onChange={(e) =>
-                        onUpdateMessage(msg.id, { text: e.target.value })
-                      }
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
-                    />
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={msg.time}
-                        onChange={(e) =>
-                          onUpdateMessage(msg.id, { time: e.target.value })
-                        }
-                        placeholder="11:28"
-                        className="w-[62px] rounded-md border border-slate-200 px-2 py-1 text-[12px] tabular-nums focus:border-[#007AFF] focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextSender = isMe ? "other" : "me";
-                          onUpdateMessage(msg.id, {
-                            sender: nextSender,
-                            readStatus: nextSender === "me" ? "read" : "none",
-                          });
-                        }}
-                        className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        {isMe ? "나 → 상대" : "상대 → 나"}
-                      </button>
-                      {isMe && (
+                  isDateDivider ? (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full max-w-[280px] rounded-2xl border border-[#007AFF]/40 bg-white p-2.5 shadow-lg"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                        <span>날짜 구분선 수정</span>
                         <button
                           type="button"
-                          onClick={() =>
-                            onUpdateMessage(msg.id, {
-                              readStatus:
-                                msg.readStatus === "read" ? "sent" : "read",
-                            })
-                          }
-                          className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+                          onClick={() => setInlineEditingId(null)}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                         >
-                          {msg.readStatus === "read" ? "✓✓ 읽음" : "✓ 전송됨"}
+                          <X className="h-3.5 w-3.5" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setInlineEditingId(null)}
-                        className="ml-auto flex items-center gap-1 rounded-md bg-[#007AFF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0066D6]"
-                      >
-                        <Check className="h-3 w-3" />
-                        완료
-                      </button>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={msg.text}
+                          onChange={(e) =>
+                            onUpdateMessage(msg.id, { text: e.target.value })
+                          }
+                          placeholder="10월 4일"
+                          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setInlineEditingId(null)}
+                          className="flex shrink-0 items-center gap-1 rounded-md bg-[#007AFF] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#0066D6]"
+                        >
+                          <Check className="h-3 w-3" />
+                          완료
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  /* Authentic iOS Telegram Speech Bubble */
+                  ) : (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full max-w-[310px] rounded-2xl border border-[#007AFF]/40 bg-white p-2.5 shadow-lg"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                        <span>말풍선 인라인 수정</span>
+                        <button
+                          type="button"
+                          onClick={() => setInlineEditingId(null)}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={msg.text}
+                        onChange={(e) =>
+                          onUpdateMessage(msg.id, { text: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                      />
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="text"
+                            value={msg.time}
+                            onChange={(e) =>
+                              onUpdateMessage(msg.id, { time: e.target.value })
+                            }
+                            placeholder="2:12 PM"
+                            className="w-[86px] rounded-md border border-slate-200 px-2 py-1 text-[12px] tabular-nums focus:border-[#007AFF] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateMessage(msg.id, {
+                                time: applyTimePeriod(msg.time, "AM"),
+                              })
+                            }
+                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            AM
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateMessage(msg.id, {
+                                time: applyTimePeriod(msg.time, "PM"),
+                              })
+                            }
+                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            PM
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextSender = isMe ? "other" : "me";
+                            onUpdateMessage(msg.id, {
+                              sender: nextSender,
+                              readStatus: nextSender === "me" ? "read" : "none",
+                            });
+                          }}
+                          className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          {isMe ? "나 → 상대" : "상대 → 나"}
+                        </button>
+                        {isMe && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateMessage(msg.id, {
+                                readStatus:
+                                  msg.readStatus === "read" ? "sent" : "read",
+                              })
+                            }
+                            className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+                          >
+                            {msg.readStatus === "read" ? "✓✓ 읽음" : "✓ 전송됨"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setInlineEditingId(null)}
+                          className="ml-auto flex items-center gap-1 rounded-md bg-[#007AFF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0066D6]"
+                        >
+                          <Check className="h-3 w-3" />
+                          완료
+                        </button>
+                      </div>
+                    </div>
+                  )
+                ) : isDateDivider ? (
+                  /* Inline Mid-Conversation Date Divider Pill */
+                  <span
+                    className={`rounded-full px-3 py-[3px] text-[12px] font-medium text-white backdrop-blur-sm ${
+                      showAdminUi
+                        ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/60 ${
+                            isSelected ? "ring-2 ring-[#007AFF]" : ""
+                          }`
+                        : ""
+                    }`}
+                    style={{ backgroundColor: "rgba(105, 129, 89, 0.62)" }}
+                  >
+                    {msg.text || "10월 4일"}
+                  </span>
+                ) : isPurePhoto ? (
+                  /* Borderless Pure Image Attachment (padding: 0, no outer bubble color/tail) */
                   <div
-                    className={`relative max-w-[76%] break-words transition-shadow sm:max-w-[288px] ${
-                      isMe
-                        ? `${
-                            isDarkTheme ? "bg-[#2B5278] text-white" : "bg-[#E1FFC7] text-black"
-                          } rounded-[18px]`
-                        : `${
-                            isDarkTheme ? "bg-[#18222D] text-white border border-white/10" : "bg-[#FFFFFF] text-black"
-                          } rounded-[18px]`
-                    } ${
-                      msg.type === "image" && msg.imageUrl
-                        ? "p-[3px]"
-                        : "px-[11px] pt-[6.5px] pb-[6px]"
-                    } ${
+                    className={`relative max-w-[76%] overflow-hidden rounded-[16px] p-0 transition-shadow sm:max-w-[288px] ${
                       showAdminUi
                         ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
                             isSelected ? "ring-2 ring-[#007AFF]" : ""
@@ -776,145 +869,279 @@ export const TelegramScreen: React.FC<TelegramScreenProps> = ({
                       boxShadow: "0 1px 1.5px rgba(0, 0, 0, 0.08)",
                     }}
                   >
-                    {/* Image Attachment */}
-                    {msg.type === "image" && msg.imageUrl ? (
-                      <div className="relative overflow-hidden rounded-[14px]">
-                        <img
-                          src={msg.imageUrl}
-                          alt={msg.text || "첨부 이미지"}
-                          referrerPolicy="no-referrer"
-                          className="max-h-[240px] w-full min-w-[180px] object-cover"
-                        />
-                        {msg.text ? (
-                          <div className={`px-[8px] pt-[5px] pb-[4px] text-[15px] leading-[1.34] tracking-[-0.01em] ${isDarkTheme ? "text-white" : "text-black"}`}>
-                            <span>{msg.text}</span>
+                    <img
+                      src={msg.imageUrl}
+                      alt="첨부 이미지"
+                      referrerPolicy="no-referrer"
+                      className="block max-h-[260px] w-full min-w-[180px] object-cover"
+                    />
+                    <span
+                      className="absolute right-[7px] bottom-[7px] inline-flex items-center gap-[3px] rounded-full px-[7px] py-[2.5px] leading-none whitespace-nowrap text-white tabular-nums backdrop-blur-sm"
+                      style={{
+                        backgroundColor: "rgba(0, 0, 0, 0.45)",
+                        fontSize: `${timeFontSize}px`,
+                      }}
+                    >
+                      <span>{formattedTime}</span>
+                      {isMe && msg.readStatus !== "none" && (
+                        <span className="text-white">
+                          {msg.readStatus === "read" ? "✓✓" : "✓"}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                ) : (() => {
+                  const useImageBubble =
+                    !isDarkTheme && !(msg.type === "image" && msg.imageUrl);
+                  const bubbleImgUrl = isMe
+                    ? isLastInGroup
+                      ? "/assets/tg_bubble_me.png"
+                      : "/assets/tg_bubble_me_notail.png"
+                    : isLastInGroup
+                      ? "/assets/tg_bubble_other.png"
+                      : "/assets/tg_bubble_other_notail.png";
+                  const bubbleSlice = isMe
+                    ? isLastInGroup
+                      ? "82 104 83 84 fill"
+                      : "82 84 83 84 fill"
+                    : isLastInGroup
+                      ? "92 92 95 108 fill"
+                      : "92 92 95 92 fill";
+                  const bubbleBorderWidth = isMe
+                    ? isLastInGroup
+                      ? "21px 27px 22px 22px"
+                      : "21px 22px 22px 22px"
+                    : isLastInGroup
+                      ? "22px 22px 23px 27px"
+                      : "22px 22px 23px 22px";
+                  const bubblePadding = isMe
+                    ? isLastInGroup
+                      ? "8.5px 20px 12.5px 15px"
+                      : "8.5px 15px 12.5px 15px"
+                    : isLastInGroup
+                      ? "9px 17px 13.5px 20px"
+                      : "9px 17px 13.5px 17px";
+
+                  return (
+                  <div
+                    className={`relative max-w-[76%] break-words transition-all sm:max-w-[288px] ${
+                      useImageBubble
+                        ? "-my-[2px] text-black"
+                        : `${
+                            isMe
+                              ? `${
+                                  isDarkTheme ? "bg-[#2B5278] text-white" : "bg-[#E0F3D3] text-black"
+                                } rounded-[19px]`
+                              : `${
+                                  isDarkTheme ? "bg-[#18222D] text-white border border-white/10" : "bg-[#FFFFFF] text-black"
+                                } rounded-[19px]`
+                          } ${
+                            msg.type === "image" && msg.imageUrl
+                              ? "p-0"
+                              : "px-[14px] pt-[6px] pb-[9px]"
+                          }`
+                    } ${
+                      showAdminUi
+                        ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
+                            isSelected ? "ring-2 ring-[#007AFF]" : ""
+                          }`
+                        : ""
+                    }`}
+                    style={
+                      useImageBubble
+                        ? {
+                            borderStyle: "solid",
+                            borderWidth: "0px",
+                            borderColor: "transparent",
+                            borderImageSource: `url('${bubbleImgUrl}')`,
+                            borderImageSlice: bubbleSlice,
+                            borderImageWidth: bubbleBorderWidth,
+                            borderImageRepeat: "stretch",
+                            padding: bubblePadding,
+                            marginRight: isMe && !isLastInGroup ? "4.5px" : undefined,
+                            marginLeft: !isMe && !isLastInGroup ? "3px" : undefined,
+                          }
+                        : {
+                            filter: "drop-shadow(0 1px 2.5px rgba(0, 0, 0, 0.09))",
+                          }
+                    }
+                  >
+                    <div className="relative z-10">
+                      {/* Image Attachment with Caption */}
+                      {msg.type === "image" && msg.imageUrl ? (
+                        <div className="relative overflow-hidden rounded-t-[19px]">
+                          <img
+                            src={msg.imageUrl}
+                            alt={msg.text || "첨부 이미지"}
+                            referrerPolicy="no-referrer"
+                            className="block max-h-[240px] w-full min-w-[180px] object-cover"
+                          />
+                          {msg.text ? (
+                            <div className={`px-[14px] pt-[6px] pb-[9px] text-[15px] leading-[1.34] tracking-[-0.01em] ${isDarkTheme ? "text-white" : "text-black"}`}>
+                              <span>{msg.text}</span>
+                              <span
+                                className={`relative float-right ml-[8px] inline-flex items-center gap-[3px] leading-none whitespace-nowrap tabular-nums ${
+                                  isMe ? (isDarkTheme ? "text-[#78B5E0]" : "text-[#6E8D63]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E8E93]")
+                                }`}
+                                style={{
+                                  fontSize: `${timeFontSize}px`,
+                                  marginTop: `${Math.max(2, Math.round((20 - timeFontSize) * 0.45))}px`,
+                                  top: "4.5px",
+                                }}
+                              >
+                                <span>{formattedTime}</span>
+                                {isMe && (
+                                  <TelegramCheckIcon
+                                    status={msg.readStatus}
+                                    scale={timeScale}
+                                  />
+                                )}
+                              </span>
+                            </div>
+                          ) : (
                             <span
-                              className={`float-right mt-[4px] ml-[8px] inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
-                                isMe ? (isDarkTheme ? "text-[#65BA65]" : "text-[#4FAE4E]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E959C]")
-                              }`}
+                              className="absolute right-[7px] bottom-[7px] inline-flex items-center gap-[3px] rounded-full px-[7px] py-[2.5px] leading-none whitespace-nowrap text-white tabular-nums backdrop-blur-sm"
+                              style={{
+                                backgroundColor: "rgba(0, 0, 0, 0.45)",
+                                fontSize: `${timeFontSize}px`,
+                              }}
                             >
-                              <span>{msg.time}</span>
-                              {isMe && (
-                                <TelegramCheckIcon status={msg.readStatus} />
+                              <span>{formattedTime}</span>
+                              {isMe && msg.readStatus !== "none" && (
+                                <span className="text-white">
+                                  {msg.readStatus === "read" ? "✓✓" : "✓"}
+                                </span>
                               )}
                             </span>
-                          </div>
-                        ) : (
-                          <span className="absolute right-[6px] bottom-[6px] inline-flex items-center gap-[3px] rounded-full bg-black/45 px-[7px] py-[2.5px] text-[11px] leading-none text-white tabular-nums backdrop-blur-sm">
-                            <span>{msg.time}</span>
-                            {isMe && (
-                              <span className="text-white">
-                                {msg.readStatus === "read" ? "✓✓" : "✓"}
+                          )}
+                        </div>
+                      ) : msg.type === "file" ? (
+                        /* Document / File Attachment Message */
+                        <div className="flex flex-col">
+                          <div className="flex items-center gap-3 pr-2 py-1">
+                            <div
+                              className={`flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full shadow-xs ${
+                                isMe
+                                  ? "bg-[#3372B0] text-white"
+                                  : "bg-[#2B96E8] text-white"
+                              }`}
+                            >
+                              <FileText className="h-[22px] w-[22px]" strokeWidth={1.8} />
+                            </div>
+                            <div className="flex min-w-0 flex-1 flex-col">
+                              <span className={`truncate text-[14.5px] font-semibold tracking-[-0.01em] ${isDarkTheme ? "text-white" : "text-black"}`}>
+                                {msg.fileName || "문서파일.pdf"}
                               </span>
+                              <span className={`text-[12px] leading-tight ${isDarkTheme ? "text-slate-300" : "text-slate-500"}`}>
+                                {msg.fileSize || "1.4 MB"}
+                              </span>
+                            </div>
+                          </div>
+
+                          {msg.text ? (
+                            <div className={`px-[2px] pt-[5px] pb-[3px] text-[15px] leading-[1.34] tracking-[-0.01em] ${isDarkTheme ? "text-white" : "text-black"}`}>
+                              <span>{msg.text}</span>
+                              <span
+                                className={`relative float-right ml-[8px] inline-flex items-center gap-[3px] leading-none whitespace-nowrap tabular-nums ${
+                                  isMe ? (isDarkTheme ? "text-[#78B5E0]" : "text-[#6E8D63]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E8E93]")
+                                }`}
+                                style={{
+                                  fontSize: `${timeFontSize}px`,
+                                  marginTop: `${Math.max(2, Math.round((20 - timeFontSize) * 0.45))}px`,
+                                  top: "4.5px",
+                                }}
+                              >
+                                <span>{formattedTime}</span>
+                                {isMe && (
+                                  <TelegramCheckIcon
+                                    status={msg.readStatus}
+                                    scale={timeScale}
+                                  />
+                                )}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="mt-1 flex justify-end">
+                              <span
+                                className={`inline-flex items-center gap-[3px] leading-none whitespace-nowrap tabular-nums ${
+                                  isMe ? (isDarkTheme ? "text-[#78B5E0]" : "text-[#6E8D63]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E8E93]")
+                                }`}
+                                style={{ fontSize: `${timeFontSize}px` }}
+                              >
+                                <span>{formattedTime}</span>
+                                {isMe && (
+                                  <TelegramCheckIcon
+                                    status={msg.readStatus}
+                                    scale={timeScale}
+                                  />
+                                )}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        /* Standard Text Message with Inline/Bottom-Right Staggered Timestamp */
+                        <div className={`text-[15px] leading-[1.34] tracking-[-0.012em] whitespace-pre-wrap ${isDarkTheme ? "text-white" : "text-black"}`}>
+                          <span>{msg.text}</span>
+                          <span
+                            className={`relative float-right ml-[8px] inline-flex items-center gap-[3px] leading-none whitespace-nowrap tabular-nums ${
+                              isMe ? (isDarkTheme ? "text-[#78B5E0]" : "text-[#6E8D63]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E8E93]")
+                            }`}
+                            style={{
+                              fontSize: `${timeFontSize}px`,
+                              marginTop: `${Math.max(2, Math.round((20 - timeFontSize) * 0.45))}px`,
+                              top: "4.5px",
+                            }}
+                          >
+                            <span>{formattedTime}</span>
+                            {isMe && (
+                              <TelegramCheckIcon
+                                status={msg.readStatus}
+                                scale={timeScale}
+                              />
                             )}
                           </span>
-                        )}
-                      </div>
-                    ) : msg.type === "file" ? (
-                      /* Document / File Attachment Message */
-                      <div className="flex flex-col">
-                        <div className="flex items-center gap-3 pr-2 py-1">
-                          <div
-                            className={`flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full shadow-xs ${
-                              isMe
-                                ? "bg-[#3372B0] text-white"
-                                : "bg-[#2B96E8] text-white"
-                            }`}
-                          >
-                            <FileText className="h-[22px] w-[22px]" strokeWidth={1.8} />
-                          </div>
-                          <div className="flex min-w-0 flex-1 flex-col">
-                            <span className={`truncate text-[14.5px] font-semibold tracking-[-0.01em] ${isDarkTheme ? "text-white" : "text-black"}`}>
-                              {msg.fileName || "문서파일.pdf"}
-                            </span>
-                            <span className={`text-[12px] leading-tight ${isDarkTheme ? "text-slate-300" : "text-slate-500"}`}>
-                              {msg.fileSize || "1.4 MB"}
-                            </span>
-                          </div>
                         </div>
+                      )}
+                    </div>
 
-                        {msg.text ? (
-                          <div className={`px-[2px] pt-[6px] pb-[2px] text-[15px] leading-[1.34] tracking-[-0.01em] ${isDarkTheme ? "text-white" : "text-black"}`}>
-                            <span>{msg.text}</span>
-                            <span
-                              className={`float-right mt-[4px] ml-[8px] inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
-                                isMe ? (isDarkTheme ? "text-[#65BA65]" : "text-[#4FAE4E]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E959C]")
-                              }`}
-                            >
-                              <span>{msg.time}</span>
-                              {isMe && (
-                                <TelegramCheckIcon status={msg.readStatus} />
-                              )}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="mt-1 flex justify-end">
-                            <span
-                              className={`inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
-                                isMe ? (isDarkTheme ? "text-[#65BA65]" : "text-[#4FAE4E]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E959C]")
-                              }`}
-                            >
-                              <span>{msg.time}</span>
-                              {isMe && (
-                                <TelegramCheckIcon status={msg.readStatus} />
-                              )}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      /* Standard Text Message with Inline/Bottom-Right Timestamp */
-                      <div className={`text-[15px] leading-[1.34] tracking-[-0.012em] whitespace-pre-wrap ${isDarkTheme ? "text-white" : "text-black"}`}>
-                        <span>{msg.text}</span>
-                        <span
-                          className={`float-right mt-[5px] ml-[7px] inline-flex items-center gap-[3px] text-[11px] leading-none tabular-nums ${
-                            isMe ? (isDarkTheme ? "text-[#65BA65]" : "text-[#4FAE4E]") : (isDarkTheme ? "text-[#87A2B8]" : "text-[#8E959C]")
-                          }`}
-                        >
-                          <span>{msg.time}</span>
-                          {isMe && (
-                            <TelegramCheckIcon status={msg.readStatus} />
-                          )}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Telegram Speech Tail SVG (Exact requested paths) */}
-                    {isLastInGroup && !isMe && (
+                    {/* Speech Tail SVG only for dark theme or image+caption bubbles */}
+                    {!useImageBubble && isLastInGroup && !isMe && (
                       <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 16 16"
+                        width="26"
+                        height="18"
+                        viewBox="0 0 26 18"
                         fill="none"
                         xmlns="http://www.w3.org/2000/svg"
-                        className="pointer-events-none absolute bottom-0 -left-[5px]"
+                        className="pointer-events-none absolute bottom-0 -left-[6px] z-0"
                         aria-hidden="true"
                       >
                         <path
-                          d="M16 16H0C3.5 14.8 5.5 11.5 5.5 6V0H16V16Z"
+                          d="M6 0C6 8 4.4 14.3 0.5 17.05C0.05 17.35 0.2 18 1 18H26V0H6Z"
                           fill={isDarkTheme ? "#18222D" : "#FFFFFF"}
                         />
                       </svg>
                     )}
 
-                    {isLastInGroup && isMe && (
+                    {!useImageBubble && isLastInGroup && isMe && (
                       <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 16 16"
+                        width="26"
+                        height="18"
+                        viewBox="0 0 26 18"
                         fill="none"
                         xmlns="http://www.w3.org/2000/svg"
-                        className="pointer-events-none absolute bottom-0 -right-[5px]"
+                        className="pointer-events-none absolute bottom-0 -right-[6px] z-0"
                         aria-hidden="true"
                       >
                         <path
-                          d="M0 16H16C12.5 14.8 10.5 11.5 10.5 6V0H0V16Z"
-                          fill={isDarkTheme ? "#2B5278" : "#E1FFC7"}
+                          d="M20 0C20 8 21.6 14.3 25.5 17.05C25.95 17.35 25.8 18 25 18H0V0H20Z"
+                          fill={isDarkTheme ? "#2B5278" : "#E0F3D3"}
                         />
                       </svg>
                     )}
                   </div>
-                )}
+                  );
+                })()}
               </div>
             );
           })}

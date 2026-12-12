@@ -7,6 +7,7 @@ export type VideoAnimationMode = "scroll" | "realtime";
 export type VideoTransitionType = "slide" | "instant";
 export type ScrollSpeedPreset = "slow" | "normal" | "fast";
 export type ScrollModeType = "manual" | "auto";
+export type TimeFormatMode = "auto" | "ampm" | "24h";
 
 export interface KakaoIntroMaskConfig {
   enabled: boolean;
@@ -151,7 +152,7 @@ export const DEFAULT_RECORDING_CONFIG: RecordingConfig = {
 export interface ChatMessage {
   id: string;
   sender: SenderType;
-  type: "text" | "image" | "file";
+  type: "text" | "image" | "file" | "date";
   text: string;
   imageUrl?: string;
   fileUrl?: string;
@@ -171,6 +172,8 @@ export interface ChatConfig {
   kakaoUnreadCount?: string;
   dateLabel?: string;
   statusBarTime: string;
+  timeFormat?: TimeFormatMode;
+  timeFontSize?: number;
   batteryLevel: number;
   avatarUrl: string;
   customBackgroundUrl: string | null;
@@ -199,9 +202,11 @@ export const DEFAULT_CONFIG: ChatConfig = {
   kakaoUnreadCount: "",
   dateLabel: "10월 3일",
   statusBarTime: "14:15",
+  timeFormat: "auto",
+  timeFontSize: 11,
   batteryLevel: 85,
   avatarUrl: DEFAULT_AVATAR_CASUAL,
-  customBackgroundUrl: "/public/assets/aistudio/BananasAI-714a9527-1_41cb4754.jpg",
+  customBackgroundUrl: null,
   wallpaperId: "wp-1",
   customPresets: {},
   wallpaperZoom: 100,
@@ -212,6 +217,42 @@ export const DEFAULT_CONFIG: ChatConfig = {
   burstMode: "natural",
   recordingConfig: DEFAULT_RECORDING_CONFIG,
 };
+
+function parseClockParts(rawTime: string): { hour24: number; minute: string } | null {
+  const trimmed = rawTime.trim();
+  if (!trimmed) return null;
+
+  const korMatch = trimmed.match(/^(오전|오후)\s*(\d{1,2}):(\d{2})$/);
+  if (korMatch) {
+    let h = Number(korMatch[2]);
+    const m = korMatch[3];
+    if (Number.isNaN(h) || h < 1 || h > 12) return null;
+    if (korMatch[1] === "오전" && h === 12) h = 0;
+    else if (korMatch[1] === "오후" && h < 12) h += 12;
+    return { hour24: h, minute: m };
+  }
+
+  const enMatch = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (enMatch) {
+    let h = Number(enMatch[1]);
+    const m = enMatch[2];
+    const period = enMatch[3].toUpperCase();
+    if (Number.isNaN(h) || h < 1 || h > 12) return null;
+    if (period === "AM" && h === 12) h = 0;
+    else if (period === "PM" && h < 12) h += 12;
+    return { hour24: h, minute: m };
+  }
+
+  const match24 = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (match24) {
+    const h = Number(match24[1]);
+    const m = match24[2];
+    if (Number.isNaN(h) || h < 0 || h > 23) return null;
+    return { hour24: h, minute: m };
+  }
+
+  return null;
+}
 
 export function formatKakaoTime(rawTime: string): string {
   const trimmed = rawTime.trim();
@@ -231,6 +272,46 @@ export function formatKakaoTime(rawTime: string): string {
   const minute = match[2];
   if (Number.isNaN(hour24) || hour24 < 0 || hour24 > 23) return trimmed;
   return `${String(hour24).padStart(2, "0")}:${minute}`;
+}
+
+export function formatChatMessageTime(
+  rawTime: string,
+  mode: TimeFormatMode = "auto",
+  platform: ChatPlatform = "telegram",
+): string {
+  const trimmed = rawTime.trim();
+  if (!trimmed) return platform === "kakaotalk" ? "16:11" : "14:12";
+
+  if (mode === "ampm") {
+    const parsed = parseClockParts(trimmed);
+    if (!parsed) return trimmed;
+    const period = parsed.hour24 >= 12 ? "PM" : "AM";
+    const hour12 = parsed.hour24 % 12 === 0 ? 12 : parsed.hour24 % 12;
+    return `${hour12}:${parsed.minute} ${period}`;
+  }
+
+  if (mode === "24h") {
+    const parsed = parseClockParts(trimmed);
+    if (!parsed) return trimmed;
+    return `${String(parsed.hour24).padStart(2, "0")}:${parsed.minute}`;
+  }
+
+  // "auto": preserve explicitly entered AM/PM or custom strings, normalize Korean 오전/오후 on KakaoTalk
+  return platform === "kakaotalk" ? formatKakaoTime(trimmed) : trimmed;
+}
+
+export function applyTimePeriod(
+  rawTime: string,
+  period: "AM" | "PM",
+): string {
+  const trimmed = rawTime.trim() || "11:30";
+  const parsed = parseClockParts(trimmed);
+  if (!parsed) {
+    const clean = trimmed.replace(/\s*(AM|PM)$/i, "").trim();
+    return `${clean} ${period}`;
+  }
+  const hour12 = parsed.hour24 % 12 === 0 ? 12 : parsed.hour24 % 12;
+  return `${hour12}:${parsed.minute} ${period}`;
 }
 
 const KOREAN_WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];

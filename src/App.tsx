@@ -4,7 +4,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { domToPng } from "modern-screenshot";
+import {
+  createContext,
+  destroyContext,
+  domToCanvas,
+  domToPng,
+} from "modern-screenshot";
 import {
   Camera,
   Download,
@@ -125,6 +130,7 @@ export default function App() {
   const [videoFormat, setVideoFormat] =
     useState<VideoFormatPreference>("auto");
   const [isRecording, setIsRecording] = useState(false);
+  const [isLiveDomRecording, setIsLiveDomRecording] = useState(false);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isPlaybackOverlayVisible, setIsPlaybackOverlayVisible] =
     useState(false);
@@ -351,6 +357,33 @@ export default function App() {
     setSelectedMessageId(newId);
   }, []);
 
+  const handleInsertDateAfter = useCallback(
+    (afterId: string) => {
+      const newId = `date-${Date.now()}`;
+      const defaultDateText =
+        config.platform === "kakaotalk"
+          ? "2026년 12월 12일 토요일"
+          : "10월 4일";
+      setMessages((prev) => {
+        const idx = prev.findIndex((m) => m.id === afterId);
+        const dateMsg: ChatMessage = {
+          id: newId,
+          sender: "other",
+          type: "date",
+          text: defaultDateText,
+          time: "",
+          readStatus: "none",
+        };
+        if (idx === -1) return [...prev, dateMsg];
+        const copy = [...prev];
+        copy.splice(idx + 1, 0, dateMsg);
+        return copy;
+      });
+      setSelectedMessageId(newId);
+    },
+    [config.platform],
+  );
+
   const handleAddMessage = useCallback((msg: Omit<ChatMessage, "id">) => {
     const newId = `msg-${Date.now()}`;
     setMessages((prev) => [...prev, { ...msg, id: newId }]);
@@ -361,8 +394,10 @@ export default function App() {
       const now = new Date();
       const hh = String(now.getHours()).padStart(2, "0");
       const mm = String(now.getMinutes()).padStart(2, "0");
-      const lastTime =
-        messages[messages.length - 1]?.time || `${hh}:${mm}`;
+      const lastChatMsg = [...messages]
+        .reverse()
+        .find((m) => m.type !== "date");
+      const lastTime = lastChatMsg?.time || `${hh}:${mm}`;
       handleAddMessage({
         sender,
         type: "text",
@@ -486,7 +521,12 @@ export default function App() {
   }, []);
 
   const handleCapturePng = useCallback(async () => {
-    if (!screenRef.current) return;
+    const el = screenRef.current;
+    if (!el) return;
+
+    const feedEl = el.querySelector<HTMLElement>('[data-rec-part="feed"]');
+    const savedScrollTop = feedEl ? feedEl.scrollTop : 0;
+
     setIsCapturing(true);
     setCaptureNotice(null);
 
@@ -496,12 +536,34 @@ export default function App() {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       );
 
+      if (feedEl && Math.abs(feedEl.scrollTop - savedScrollTop) > 0.5) {
+        feedEl.scrollTop = savedScrollTop;
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
+        );
+      }
+
       const isKakao = config.platform === "kakaotalk";
-      const dataUrl = await domToPng(screenRef.current, {
+      const w = el.offsetWidth || 390;
+      const h = el.offsetHeight || 844;
+      const bgColor = isKakao ? "#B2C7D9" : "#C8DAB8";
+
+      const dataUrl = await domToPng(el, {
         scale: 3,
-        width: 390,
-        height: 844,
-        backgroundColor: isKakao ? "#B2C7D9" : "#C8DAB8",
+        width: w,
+        height: h,
+        backgroundColor: bgColor,
+        features: {
+          restoreScrollPosition: true,
+        },
+        onCloneEachNode: (cloned) => {
+          if (
+            cloned instanceof HTMLElement &&
+            cloned.dataset.recPart === "feed"
+          ) {
+            cloned.style.overflow = "hidden";
+          }
+        },
       });
 
       const link = document.createElement("a");
@@ -516,13 +578,16 @@ export default function App() {
       link.href = dataUrl;
       link.click();
 
-      setCaptureNotice("PNG 이미지가 저장되었습니다.");
+      setCaptureNotice("현재 화면이 PNG로 저장되었습니다.");
       setTimeout(() => setCaptureNotice(null), 3000);
     } catch (err) {
       console.error("PNG capture error:", err);
       setCaptureNotice("이미지 저장 중 오류가 발생했습니다.");
       setTimeout(() => setCaptureNotice(null), 3500);
     } finally {
+      if (feedEl && Math.abs(feedEl.scrollTop - savedScrollTop) > 0.5) {
+        feedEl.scrollTop = savedScrollTop;
+      }
       setIsCapturing(false);
     }
   }, [config.platform]);
@@ -601,6 +666,7 @@ export default function App() {
     mediaRecorderRef.current = null;
     isManualChatPhaseRef.current = false;
     setIsRecording(false);
+    setIsLiveDomRecording(false);
     setIsPreviewing(false);
     setIsCapturing(false);
     setIsPlaybackOverlayVisible(false);
@@ -712,7 +778,7 @@ export default function App() {
         }
 
         const lastMessage =
-          messages.length > 0 ? messages[messages.length - 1] : null;
+          [...messages].reverse().find((m) => m.type !== "date") || null;
         const autoLastMsgText = !lastMessage
           ? "메시지를 보냈습니다."
           : lastMessage.type === "image"
@@ -939,7 +1005,7 @@ export default function App() {
               mask: telegramMask,
               mediaTime,
               isTapping,
-              otherName: config.otherName || "김부장·12/10 105팀 예약중",
+              otherName: config.otherName || "",
               verifiedBadge: config.verifiedBadge !== false,
               avatarImg,
               lastMsgText: autoLastMsgText,
@@ -1162,6 +1228,301 @@ export default function App() {
     ],
   );
 
+  // Dedicated live DOM screen recorder for the 🔴 화면 녹화 저장 button
+  const handleStartRecording = useCallback(async () => {
+    const screenEl = screenRef.current;
+    const canvas = playbackCanvasRef.current;
+    if (!screenEl || !canvas) return;
+    if (isRecording || isPreviewing) return;
+
+    if (
+      typeof canvas.captureStream !== "function" ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setCaptureNotice("이 브라우저는 화면 녹화 API를 지원하지 않습니다.");
+      window.setTimeout(() => setCaptureNotice(null), 3500);
+      return;
+    }
+
+    const DURATION_SEC = 4.0;
+    const isKakao = config.platform === "kakaotalk";
+    const baseColor = isKakao ? "#B2C7D9" : "#C8DAB8";
+
+    cancelPlaybackRef.current = false;
+    setCaptureNotice(null);
+    setSelectedMessageId(null);
+    setRecordedResult(null);
+    setIsCapturing(true);
+    setIsRecording(true);
+    setIsLiveDomRecording(true);
+    setIsPlaybackOverlayVisible(false);
+    setIsManualScrollModeActive(false);
+    setRecordingElapsed(0);
+    setRecordingTotal(DURATION_SEC);
+    setRecordingPhaseLabel("우측 미리보기 화면 녹화 준비 중...");
+
+    let captureCtx: Awaited<ReturnType<typeof createContext>> | null = null;
+
+    try {
+      // Wait 2 animation frames so React hides admin edit outlines and mounts the recording canvas
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+      if (cancelPlaybackRef.current || !screenRef.current) {
+        throw new Error("CANCELLED");
+      }
+
+      const w = screenEl.offsetWidth || PHONE_WIDTH;
+      const h = screenEl.offsetHeight || PHONE_HEIGHT;
+      const targetWidth = Math.round(w * 2);
+      const targetHeight = Math.round(h * 2);
+      if (canvas.width !== targetWidth) canvas.width = targetWidth;
+      if (canvas.height !== targetHeight) canvas.height = targetHeight;
+
+      const ctx =
+        canvas.getContext("2d", { alpha: false }) || canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas context unavailable");
+
+      const scrollEl = screenEl.querySelector<HTMLElement>(
+        '[data-rec-part="feed"]',
+      );
+      if (scrollEl) {
+        scrollEl.scrollTop = 0;
+      }
+
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+      if (cancelPlaybackRef.current) {
+        throw new Error("CANCELLED");
+      }
+
+      captureCtx = await createContext(screenEl, {
+        scale: 2,
+        width: w,
+        height: h,
+        backgroundColor: baseColor,
+        autoDestruct: false,
+        features: {
+          restoreScrollPosition: true,
+        },
+        onCloneEachNode: (cloned) => {
+          if (
+            cloned instanceof HTMLElement &&
+            cloned.dataset.recPart === "feed"
+          ) {
+            cloned.style.overflow = "hidden";
+          }
+        },
+      });
+      if (cancelPlaybackRef.current) {
+        throw new Error("CANCELLED");
+      }
+
+      // Draw initial top frame directly from screenRef DOM before starting MediaRecorder
+      captureCtx.drawImageCount = 0;
+      const firstFrameCanvas = await domToCanvas(captureCtx);
+      if (cancelPlaybackRef.current) {
+        throw new Error("CANCELLED");
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(firstFrameCanvas, 0, 0, canvas.width, canvas.height);
+
+      const stream = canvas.captureStream(30);
+      recorderStreamRef.current = stream;
+
+      let chosenFormat = getBestSupportedMimeType(videoFormat);
+      const fallbackMimes = [
+        chosenFormat.mimeType,
+        "video/webm;codecs=vp9",
+        "video/webm;codecs=vp8",
+        "video/webm",
+        "video/mp4",
+      ];
+
+      let recorder: MediaRecorder | null = null;
+      for (const mime of fallbackMimes) {
+        try {
+          recorder = new MediaRecorder(stream, {
+            mimeType: mime,
+            videoBitsPerSecond: 5_000_000,
+          });
+          chosenFormat = {
+            mimeType: mime,
+            extension: mime.startsWith("video/mp4") ? "mp4" : "webm",
+          };
+          break;
+        } catch {
+          recorder = null;
+        }
+      }
+
+      if (!recorder) {
+        recorder = new MediaRecorder(stream);
+        chosenFormat = {
+          mimeType: recorder.mimeType || "video/webm",
+          extension: (recorder.mimeType || "").startsWith("video/mp4")
+            ? "mp4"
+            : "webm",
+        };
+      }
+
+      const chunks: BlobPart[] = [];
+      const recordStartMs = performance.now();
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          chunks.push(ev.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        setCaptureNotice("녹화 중 인코딩 오류가 발생했습니다.");
+        window.setTimeout(() => setCaptureNotice(null), 3500);
+        resetPlaybackUiState();
+      };
+
+      recorder.onstop = () => {
+        const finalElapsed = (performance.now() - recordStartMs) / 1000;
+        resetPlaybackUiState();
+
+        if (chunks.length > 0) {
+          const blob = new Blob(chunks, { type: chosenFormat.mimeType });
+          if (blob.size > 0) {
+            const url = URL.createObjectURL(blob);
+            const now = new Date();
+            const stamp = `${now.getFullYear()}${String(
+              now.getMonth() + 1,
+            ).padStart(2, "0")}${String(now.getDate()).padStart(
+              2,
+              "0",
+            )}-${String(now.getHours()).padStart(2, "0")}${String(
+              now.getMinutes(),
+            ).padStart(2, "0")}`;
+            const prefix = isKakao ? "kakaotalk" : "telegram";
+            const filename = `${prefix}_record_${stamp}.${chosenFormat.extension}`;
+            const sizeMb = blob.size / (1024 * 1024);
+            const sizeText =
+              sizeMb >= 1
+                ? `${sizeMb.toFixed(1)} MB`
+                : `${Math.max(1, Math.round(blob.size / 1024))} KB`;
+
+            setRecordedResult({
+              url,
+              filename,
+              sizeText,
+              durationText: `${finalElapsed.toFixed(1)}초`,
+            });
+            return;
+          }
+        }
+
+        setCaptureNotice(
+          "녹화된 영상 데이터가 없습니다. 조금 더 길게 녹화해 주세요.",
+        );
+        window.setTimeout(() => setCaptureNotice(null), 3500);
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start(250);
+      setRecordingPhaseLabel("실제 대화 화면 스크롤 녹화 중");
+
+      const animStartMs = performance.now();
+      while (!cancelPlaybackRef.current) {
+        const elapsed = (performance.now() - animStartMs) / 1000;
+        const progress = Math.min(1, elapsed / DURATION_SEC);
+        const maxScroll = scrollEl
+          ? Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight)
+          : 0;
+
+        if (scrollEl) {
+          scrollEl.scrollTop = maxScroll * easeInOutQuad(progress);
+        }
+        setRecordingElapsed(Math.min(elapsed, DURATION_SEC));
+
+        // Let the browser paint the updated scrollTop before capturing screenRef DOM
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
+        );
+        if (cancelPlaybackRef.current) break;
+
+        captureCtx.drawImageCount = 0;
+        const frameCanvas = await domToCanvas(captureCtx);
+        if (cancelPlaybackRef.current) break;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = baseColor;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(frameCanvas, 0, 0, canvas.width, canvas.height);
+
+        if (elapsed >= DURATION_SEC) {
+          break;
+        }
+      }
+
+      // Hold the final bottom frame briefly so MediaRecorder flushes it cleanly
+      if (!cancelPlaybackRef.current) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 150));
+      }
+
+      if (recorder.state !== "inactive") {
+        try {
+          if (recorder.state === "recording") {
+            recorder.requestData();
+          }
+        } catch {
+          // Ignore requestData errors
+        }
+        try {
+          recorder.stop();
+        } catch {
+          resetPlaybackUiState();
+        }
+        if (recorderStopTimerRef.current !== null) {
+          window.clearTimeout(recorderStopTimerRef.current);
+        }
+        recorderStopTimerRef.current = window.setTimeout(() => {
+          if (mediaRecorderRef.current) {
+            resetPlaybackUiState();
+          }
+        }, 1500);
+      } else {
+        resetPlaybackUiState();
+      }
+    } catch (err) {
+      const msg = (err as Error)?.message;
+      if (msg !== "CANCELLED") {
+        console.error("Live DOM recording error:", err);
+        setCaptureNotice("화면 녹화 중 오류가 발생했습니다.");
+        window.setTimeout(() => setCaptureNotice(null), 3500);
+      }
+      if (
+        mediaRecorderRef.current &&
+        mediaRecorderRef.current.state !== "inactive"
+      ) {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          resetPlaybackUiState();
+        }
+      } else {
+        resetPlaybackUiState();
+      }
+    } finally {
+      if (captureCtx) {
+        destroyContext(captureCtx);
+      }
+    }
+  }, [
+    config.platform,
+    isPreviewing,
+    isRecording,
+    resetPlaybackUiState,
+    videoFormat,
+  ]);
+
   return (
     <div className="relative flex min-h-dvh w-full overflow-x-hidden bg-[#EEF1F5]">
       {/* Hidden hardware-decoded intro media source for canvas compositing */}
@@ -1230,7 +1591,7 @@ export default function App() {
             recordingElapsed={recordingElapsed}
             onStartPreview={() => void runPlaybackSequence(false)}
             onStopPreview={stopActivePlayback}
-            onStartRecording={() => void runPlaybackSequence(true)}
+            onStartRecording={() => void handleStartRecording()}
             onStopRecording={stopActivePlayback}
             isAdmin={isAdmin}
             adminUsername={adminUsername}
@@ -1277,7 +1638,7 @@ export default function App() {
               onClick={
                 isRecording
                   ? stopActivePlayback
-                  : () => void runPlaybackSequence(true)
+                  : () => void handleStartRecording()
               }
               disabled={(isCapturing && !isRecording) || isPreviewing}
               className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-white disabled:opacity-60 ${
@@ -1377,6 +1738,7 @@ export default function App() {
                   onDeleteMessage={handleDeleteMessage}
                   onMoveMessage={handleMoveMessage}
                   onInsertMessageAfter={handleInsertMessageAfter}
+                  onInsertDateAfter={handleInsertDateAfter}
                   onReorderMessages={handleReorderMessages}
                   onQuickSendMessage={handleQuickSendMessage}
                   onQuickImageAttach={handleQuickImageAttach}
@@ -1395,6 +1757,7 @@ export default function App() {
                   onDeleteMessage={handleDeleteMessage}
                   onMoveMessage={handleMoveMessage}
                   onInsertMessageAfter={handleInsertMessageAfter}
+                  onInsertDateAfter={handleInsertDateAfter}
                   onReorderMessages={handleReorderMessages}
                   onQuickSendMessage={handleQuickSendMessage}
                   onQuickImageAttach={handleQuickImageAttach}
@@ -1444,7 +1807,9 @@ export default function App() {
                           ? "cursor-grab touch-none active:cursor-grabbing"
                           : "pointer-events-none"
                       }`
-                    : "hidden"
+                    : isLiveDomRecording
+                      ? "pointer-events-none fixed top-0 left-0 h-[844px] w-[390px] opacity-[0.001]"
+                      : "hidden"
                 }
               />
             </div>
@@ -1487,7 +1852,7 @@ export default function App() {
               onClick={
                 isRecording
                   ? stopActivePlayback
-                  : () => void runPlaybackSequence(true)
+                  : () => void handleStartRecording()
               }
               disabled={(isCapturing && !isRecording) || isPreviewing}
               className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold text-white transition-colors disabled:opacity-60 ${

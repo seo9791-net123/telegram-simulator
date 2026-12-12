@@ -34,11 +34,13 @@ import type {
   SenderType,
   TelegramExtraChatRow,
   TelegramIntroMaskConfig,
+  TimeFormatMode,
   VideoAnimationMode,
   VideoTransitionType,
 } from "../types";
 import {
   AGE_GROUPS,
+  applyTimePeriod,
   BURST_MODE_OPTIONS,
   DEFAULT_AVATAR_CASUAL,
   DEFAULT_AVATAR_KIM,
@@ -150,6 +152,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const [newFileUrl, setNewFileUrl] = useState<string>("");
   const [newFileName, setNewFileName] = useState<string>("");
   const [newFileSize, setNewFileSize] = useState<string>("");
+  const [newDateText, setNewDateText] = useState<string>("");
 
   const [isUploadingImage, setIsUploadingImage] = useState(false);
 
@@ -216,7 +219,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   };
 
   const lastMessage =
-    messages.length > 0 ? messages[messages.length - 1] : null;
+    [...messages].reverse().find((m) => m.type !== "date") ?? null;
   const autoLastMsgText = !lastMessage
     ? "메시지를 보냈습니다."
     : lastMessage.type === "image"
@@ -506,6 +509,78 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   })
                 }
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] tabular-nums text-slate-900 focus:border-[#007AFF] focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Chat Timestamp AM/PM Format & Size Settings */}
+          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] font-medium text-slate-700">
+                대화 시간 표기 (AM/PM)
+              </span>
+              <div className="flex gap-1">
+                {(
+                  [
+                    { id: "auto", label: "직접 입력" },
+                    { id: "ampm", label: "AM / PM" },
+                    { id: "24h", label: "24시간" },
+                  ] as const
+                ).map((opt) => {
+                  const active = (config.timeFormat || "auto") === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onChangeConfig({
+                          timeFormat: opt.id as TimeFormatMode,
+                        })
+                      }
+                      className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? "bg-[#007AFF] text-white"
+                          : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[11.5px] font-medium text-slate-600">
+                <span>대화 시간 글자 크기</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold text-slate-800 tabular-nums">
+                    {(config.timeFontSize ?? 11)
+                      .toFixed(1)
+                      .replace(/\.0$/, "")}
+                    px
+                  </span>
+                  {(config.timeFontSize ?? 11) !== 11 && (
+                    <button
+                      type="button"
+                      onClick={() => onChangeConfig({ timeFontSize: 11 })}
+                      className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-100"
+                    >
+                      기본값
+                    </button>
+                  )}
+                </div>
+              </div>
+              <input
+                type="range"
+                min={8}
+                max={16}
+                step={0.5}
+                value={config.timeFontSize ?? 11}
+                onChange={(e) =>
+                  onChangeConfig({ timeFontSize: Number(e.target.value) })
+                }
+                className="h-1.5 w-full cursor-pointer accent-[#007AFF]"
               />
             </div>
           </div>
@@ -1971,7 +2046,9 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 <div className="space-y-2.5 rounded-xl border border-[#007AFF]/30 bg-blue-50/40 p-3.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] font-semibold text-slate-800">
-                      선택된 말풍선 편집
+                      {selectedMessage.type === "date"
+                        ? "선택된 날짜 구분선 편집"
+                        : "선택된 말풍선 편집"}
                     </span>
                     <div className="flex items-center gap-1">
                       <button
@@ -2003,18 +2080,36 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     </div>
                   </div>
 
-                  <textarea
-                    rows={2}
-                    value={selectedMessage.text}
-                    onChange={(e) =>
-                      onUpdateMessage(selectedMessage.id, {
-                        text: e.target.value,
-                      })
-                    }
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[13px] focus:border-[#007AFF] focus:outline-none"
-                  />
+                  {selectedMessage.type === "date" ? (
+                    <input
+                      type="text"
+                      value={selectedMessage.text}
+                      onChange={(e) =>
+                        onUpdateMessage(selectedMessage.id, {
+                          text: e.target.value,
+                        })
+                      }
+                      placeholder={
+                        config.platform === "kakaotalk"
+                          ? "2026년 12월 12일 토요일"
+                          : "10월 4일"
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[13px] focus:border-[#007AFF] focus:outline-none"
+                    />
+                  ) : (
+                    <>
+                      <textarea
+                        rows={2}
+                        value={selectedMessage.text}
+                        onChange={(e) =>
+                          onUpdateMessage(selectedMessage.id, {
+                            text: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[13px] focus:border-[#007AFF] focus:outline-none"
+                      />
 
-                  <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-3 gap-2">
                     <select
                       value={selectedMessage.sender}
                       onChange={(e) => {
@@ -2037,16 +2132,41 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       <option value="other">상대방</option>
                     </select>
 
-                    <input
-                      type="text"
-                      value={selectedMessage.time}
-                      onChange={(e) =>
-                        onUpdateMessage(selectedMessage.id, {
-                          time: e.target.value,
-                        })
-                      }
-                      className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] tabular-nums"
-                    />
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={selectedMessage.time}
+                        onChange={(e) =>
+                          onUpdateMessage(selectedMessage.id, {
+                            time: e.target.value,
+                          })
+                        }
+                        placeholder="2:12 PM"
+                        className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateMessage(selectedMessage.id, {
+                            time: applyTimePeriod(selectedMessage.time, "AM"),
+                          })
+                        }
+                        className="rounded border border-slate-200 bg-white px-1 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        AM
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateMessage(selectedMessage.id, {
+                            time: applyTimePeriod(selectedMessage.time, "PM"),
+                          })
+                        }
+                        className="rounded border border-slate-200 bg-white px-1 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        PM
+                      </button>
+                    </div>
 
                     {config.platform === "kakaotalk" ? (
                       <button
@@ -2085,7 +2205,9 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                         <option value="none">표시 없음</option>
                       </select>
                     )}
-                  </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -2111,13 +2233,29 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     <option value="other">상대방 (좌측 흰색)</option>
                   </select>
 
-                  <input
-                    type="text"
-                    value={newTime}
-                    onChange={(e) => setNewTime(e.target.value)}
-                    placeholder="11:30"
-                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] tabular-nums"
-                  />
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={newTime}
+                      onChange={(e) => setNewTime(e.target.value)}
+                      placeholder="2:12 PM"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setNewTime((prev) => applyTimePeriod(prev, "AM"))}
+                      className="rounded border border-slate-200 bg-white px-1 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      AM
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewTime((prev) => applyTimePeriod(prev, "PM"))}
+                      className="rounded border border-slate-200 bg-white px-1 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      PM
+                    </button>
+                  </div>
 
                   <select
                     disabled={
@@ -2251,6 +2389,41 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>메시지 추가</span>
+                  </button>
+                </div>
+
+                {/* Mid/Bottom Date Divider Adder */}
+                <div className="flex items-center gap-2 border-t border-slate-200/80 pt-2.5">
+                  <input
+                    type="text"
+                    value={newDateText}
+                    onChange={(e) => setNewDateText(e.target.value)}
+                    placeholder={
+                      config.platform === "kakaotalk"
+                        ? "예: 2026년 12월 12일 토요일"
+                        : "예: 10월 4일"
+                    }
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fallback =
+                        config.platform === "kakaotalk"
+                          ? "2026년 12월 12일 토요일"
+                          : "10월 4일";
+                      onAddMessage({
+                        sender: "other",
+                        type: "date",
+                        text: newDateText.trim() || fallback,
+                        time: "",
+                        readStatus: "none",
+                      });
+                      setNewDateText("");
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-100"
+                  >
+                    <span>📅 날짜 구분선 추가</span>
                   </button>
                 </div>
               </form>

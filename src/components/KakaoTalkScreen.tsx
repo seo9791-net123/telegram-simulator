@@ -20,8 +20,9 @@ import {
   FileText,
 } from "lucide-react";
 import {
+  applyTimePeriod,
+  formatChatMessageTime,
   formatKakaoDateLabel,
-  formatKakaoTime,
   type ChatConfig,
   type ChatMessage,
   type SenderType,
@@ -38,6 +39,7 @@ interface KakaoTalkScreenProps {
   onDeleteMessage: (id: string) => void;
   onMoveMessage: (id: string, direction: "up" | "down") => void;
   onInsertMessageAfter: (afterId: string) => void;
+  onInsertDateAfter?: (afterId: string) => void;
   onReorderMessages: (fromIndex: number, toIndex: number) => void;
   onQuickSendMessage: (text: string, sender?: SenderType) => void;
   onQuickImageAttach?: (file: File) => void;
@@ -84,6 +86,7 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
   onDeleteMessage,
   onMoveMessage,
   onInsertMessageAfter,
+  onInsertDateAfter,
   onReorderMessages,
   onQuickSendMessage,
   onQuickImageAttach,
@@ -157,11 +160,7 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
   return (
     <div
       ref={screenRef}
-      className={`telegram-ios-font relative flex shrink-0 flex-col overflow-hidden bg-[#B2C7D9] text-[#111111] select-none ${
-        isCapturing
-          ? "h-[844px] w-[390px]"
-          : "h-full w-full sm:h-[844px] sm:w-[390px]"
-      }`}
+      className="telegram-ios-font relative flex h-full w-full shrink-0 flex-col overflow-hidden bg-[#B2C7D9] text-[#111111] select-none sm:h-[844px] sm:w-[390px]"
     >
       {/* Background Layer: Classic KakaoTalk #B2C7D9 or Custom Uploaded Wallpaper */}
       <div
@@ -389,18 +388,34 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
               const prev = idx > 0 ? displayedList[idx - 1] : null;
               const next =
                 idx < displayedList.length - 1 ? displayedList[idx + 1] : null;
-              const formattedTime = formatKakaoTime(msg.time);
-              const isSameAsPrev = Boolean(
-                prev &&
-                  prev.sender === msg.sender &&
-                  formatKakaoTime(prev.time) === formattedTime,
+              const isDateDivider = msg.type === "date";
+              const timeFormatMode = config.timeFormat || "auto";
+              const timeFontSize = Math.min(
+                18,
+                Math.max(8, config.timeFontSize ?? 11),
               );
-              const isFirstInGroup = !isSameAsPrev;
+              const formattedTime = formatChatMessageTime(
+                msg.time,
+                timeFormatMode,
+                "kakaotalk",
+              );
+              const isSameAsPrev = Boolean(
+                !isDateDivider &&
+                  prev &&
+                  prev.type !== "date" &&
+                  prev.sender === msg.sender &&
+                  formatChatMessageTime(prev.time, timeFormatMode, "kakaotalk") ===
+                    formattedTime,
+              );
+              const isFirstInGroup = !isDateDivider && !isSameAsPrev;
               const isMe = msg.sender === "me";
               const hideTimeSameMinute = Boolean(
-                next &&
+                !isDateDivider &&
+                  next &&
+                  next.type !== "date" &&
                   next.sender === msg.sender &&
-                  formatKakaoTime(next.time) === formattedTime,
+                  formatChatMessageTime(next.time, timeFormatMode, "kakaotalk") ===
+                    formattedTime,
               );
               const isUnread = msg.readStatus === "sent";
               const isSelected = showAdminUi && selectedMessageId === msg.id;
@@ -441,8 +456,12 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                     setInlineEditingId(msg.id);
                   }}
                   className={`group relative flex flex-col px-[12px] ${
-                    isMe ? "items-end" : "items-start"
-                  } ${isSameAsPrev ? "mt-[5px]" : "mt-[11px]"} ${
+                    isDateDivider
+                      ? "my-[11px] items-center"
+                      : `${isMe ? "items-end" : "items-start"} ${
+                          isSameAsPrev ? "mt-[5px]" : "mt-[11px]"
+                        }`
+                  } ${
                     visibleMessageCount !== undefined ? "animate-chat-pop" : ""
                   } ${
                     dragOverIndex === idx
@@ -479,22 +498,24 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                       >
                         <ArrowDown className="h-3 w-3" />
                       </button>
-                      <button
-                        type="button"
-                        title="발신자 전환"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const nextSender = isMe ? "other" : "me";
-                          onUpdateMessage(msg.id, {
-                            sender: nextSender,
-                            readStatus:
-                              msg.readStatus === "sent" ? "sent" : "read",
-                          });
-                        }}
-                        className="rounded p-1 hover:bg-white/15"
-                      >
-                        <ArrowLeftRight className="h-3 w-3" />
-                      </button>
+                      {!isDateDivider && (
+                        <button
+                          type="button"
+                          title="발신자 전환"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const nextSender = isMe ? "other" : "me";
+                            onUpdateMessage(msg.id, {
+                              sender: nextSender,
+                              readStatus:
+                                msg.readStatus === "sent" ? "sent" : "read",
+                            });
+                          }}
+                          className="rounded p-1 hover:bg-white/15"
+                        >
+                          <ArrowLeftRight className="h-3 w-3" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         title="아래에 말풍선 추가"
@@ -506,30 +527,47 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                       >
                         <Plus className="h-3 w-3" />
                       </button>
-                      <button
-                        type="button"
-                        title="사진 첨부"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveUploadMsgId(msg.id);
-                          photoInputRef.current?.click();
-                        }}
-                        className="rounded p-1 hover:bg-white/15"
-                      >
-                        <ImagePlus className="h-3 w-3 text-sky-300" />
-                      </button>
-                      <button
-                        type="button"
-                        title="파일 첨부"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveUploadMsgId(msg.id);
-                          fileUploadInputRef.current?.click();
-                        }}
-                        className="rounded p-1 hover:bg-white/15"
-                      >
-                        <Paperclip className="h-3 w-3 text-emerald-300" />
-                      </button>
+                      {onInsertDateAfter && (
+                        <button
+                          type="button"
+                          title="아래에 날짜 추가"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onInsertDateAfter(msg.id);
+                          }}
+                          className="rounded px-1.5 py-1 text-[12px] leading-none hover:bg-white/15"
+                        >
+                          📅
+                        </button>
+                      )}
+                      {!isDateDivider && (
+                        <>
+                          <button
+                            type="button"
+                            title="사진 첨부"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveUploadMsgId(msg.id);
+                              photoInputRef.current?.click();
+                            }}
+                            className="rounded p-1 hover:bg-white/15"
+                          >
+                            <ImagePlus className="h-3 w-3 text-sky-300" />
+                          </button>
+                          <button
+                            type="button"
+                            title="파일 첨부"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveUploadMsgId(msg.id);
+                              fileUploadInputRef.current?.click();
+                            }}
+                            className="rounded p-1 hover:bg-white/15"
+                          >
+                            <Paperclip className="h-3 w-3 text-emerald-300" />
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         title="삭제"
@@ -546,80 +584,163 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
 
                   {/* Inline Editor Card when clicked in Admin Mode */}
                   {isInlineEditing ? (
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="w-full max-w-[310px] rounded-2xl border border-[#007AFF]/40 bg-white p-2.5 shadow-lg"
-                    >
-                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                        <span>카카오톡 말풍선 수정</span>
-                        <button
-                          type="button"
-                          onClick={() => setInlineEditingId(null)}
-                          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
+                    isDateDivider ? (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-[280px] rounded-2xl border border-[#007AFF]/40 bg-white p-2.5 shadow-lg"
+                      >
+                        <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                          <span>날짜 구분선 수정</span>
+                          <button
+                            type="button"
+                            onClick={() => setInlineEditingId(null)}
+                            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={msg.text}
+                            onChange={(e) =>
+                              onUpdateMessage(msg.id, { text: e.target.value })
+                            }
+                            placeholder="2026년 12월 12일 토요일"
+                            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setInlineEditingId(null)}
+                            className="flex shrink-0 items-center gap-1 rounded-md bg-[#007AFF] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#0066D6]"
+                          >
+                            <Check className="h-3 w-3" />
+                            완료
+                          </button>
+                        </div>
                       </div>
-                      <textarea
-                        rows={3}
-                        value={msg.text}
-                        onChange={(e) =>
-                          onUpdateMessage(msg.id, { text: e.target.value })
-                        }
-                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
-                      />
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <input
-                          type="text"
-                          value={msg.time}
+                    ) : (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-[310px] rounded-2xl border border-[#007AFF]/40 bg-white p-2.5 shadow-lg"
+                      >
+                        <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                          <span>카카오톡 말풍선 수정</span>
+                          <button
+                            type="button"
+                            onClick={() => setInlineEditingId(null)}
+                            className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <textarea
+                          rows={3}
+                          value={msg.text}
                           onChange={(e) =>
-                            onUpdateMessage(msg.id, { time: e.target.value })
+                            onUpdateMessage(msg.id, { text: e.target.value })
                           }
-                          placeholder="16:11"
-                          className="w-[62px] rounded-md border border-slate-200 px-2 py-1 text-[12px] tabular-nums focus:border-[#007AFF] focus:outline-none"
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-slate-900 focus:border-[#007AFF] focus:outline-none"
                         />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextSender = isMe ? "other" : "me";
-                            onUpdateMessage(msg.id, {
-                              sender: nextSender,
-                              readStatus:
-                                msg.readStatus === "sent" ? "sent" : "read",
-                            });
-                          }}
-                          className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                          {isMe ? "나 → 상대" : "상대 → 나"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onUpdateMessage(msg.id, {
-                              readStatus:
-                                msg.readStatus === "sent" ? "read" : "sent",
-                            })
-                          }
-                          className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                            msg.readStatus === "sent"
-                              ? "border-amber-300 bg-[#FEE500]/75 text-slate-900"
-                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                          }`}
-                        >
-                          {msg.readStatus === "sent"
-                            ? "안 읽음 (1 표시)"
-                            : "읽음 (1 없음)"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setInlineEditingId(null)}
-                          className="ml-auto flex items-center gap-1 rounded-md bg-[#007AFF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0066D6]"
-                        >
-                          <Check className="h-3 w-3" />
-                          완료
-                        </button>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              value={msg.time}
+                              onChange={(e) =>
+                                onUpdateMessage(msg.id, { time: e.target.value })
+                              }
+                              placeholder="4:11 PM"
+                              className="w-[86px] rounded-md border border-slate-200 px-2 py-1 text-[12px] tabular-nums focus:border-[#007AFF] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateMessage(msg.id, {
+                                  time: applyTimePeriod(msg.time, "AM"),
+                                })
+                              }
+                              className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                            >
+                              AM
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateMessage(msg.id, {
+                                  time: applyTimePeriod(msg.time, "PM"),
+                                })
+                              }
+                              className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                            >
+                              PM
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextSender = isMe ? "other" : "me";
+                              onUpdateMessage(msg.id, {
+                                sender: nextSender,
+                                readStatus:
+                                  msg.readStatus === "sent" ? "sent" : "read",
+                              });
+                            }}
+                            className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            {isMe ? "나 → 상대" : "상대 → 나"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateMessage(msg.id, {
+                                readStatus:
+                                  msg.readStatus === "sent" ? "read" : "sent",
+                              })
+                            }
+                            className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                              msg.readStatus === "sent"
+                                ? "border-amber-300 bg-[#FEE500]/75 text-slate-900"
+                                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            {msg.readStatus === "sent"
+                              ? "안 읽음 (1 표시)"
+                              : "읽음 (1 없음)"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setInlineEditingId(null)}
+                            className="ml-auto flex items-center gap-1 rounded-md bg-[#007AFF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0066D6]"
+                          >
+                            <Check className="h-3 w-3" />
+                            완료
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    )
+                  ) : isDateDivider ? (
+                    /* Inline Mid-Conversation KakaoTalk Date Divider Pill */
+                    <span
+                      className={`inline-flex items-center gap-[2px] rounded-full px-3.5 py-[4.5px] text-[12px] font-normal tracking-[-0.01em] text-white ${
+                        showAdminUi
+                          ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/60 ${
+                              isSelected ? "ring-2 ring-[#007AFF]" : ""
+                            }`
+                          : ""
+                      }`}
+                      style={{ backgroundColor: "rgba(0, 0, 0, 0.22)" }}
+                    >
+                      <span>
+                        {formatKakaoDateLabel(
+                          msg.text || "2026년 12월 12일 토요일",
+                        )}
+                      </span>
+                      <ChevronRight
+                        className="h-[12.5px] w-[12.5px] translate-y-[0.5px] opacity-85"
+                        strokeWidth={2}
+                      />
+                    </span>
                   ) : isMe ? (
                     /* === MY MESSAGE (Right-aligned #FEE500 bubble or borderless photo + outside left metadata) === */
                     <div className="flex max-w-[84%] items-end justify-end gap-[5px]">
@@ -630,16 +751,22 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                         </div>
                       )}
 
-                      {/* Outside Left Metadata: Yellow '1' on top, 24h Time on bottom */}
+                      {/* Outside Left Metadata: Yellow '1' on top, Time on bottom */}
                       {(isUnread || !hideTimeSameMinute) && (
                         <div className="mb-[1px] flex shrink-0 flex-col items-end justify-end leading-none">
                           {isUnread && (
-                            <span className="text-[11px] leading-[1.15] font-bold text-[#FEE500]">
+                            <span
+                              className="leading-[1.15] font-bold text-[#FEE500]"
+                              style={{ fontSize: `${Math.max(9, timeFontSize)}px` }}
+                            >
                               1
                             </span>
                           )}
                           {!hideTimeSameMinute && (
-                            <span className="mt-[1px] text-[10.5px] leading-[1.15] tracking-[-0.01em] whitespace-nowrap text-[#4B5B69] tabular-nums">
+                            <span
+                              className="mt-[1px] leading-[1.15] tracking-[-0.01em] whitespace-nowrap text-[#4B5B69] tabular-nums"
+                              style={{ fontSize: `${timeFontSize}px` }}
+                            >
                               {formattedTime}
                             </span>
                           )}
@@ -683,14 +810,26 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                               className="block max-h-[240px] w-full min-w-[165px] object-cover"
                             />
                           </div>
-                          <div className="rounded-[14px] bg-[#FEE500] px-[11px] py-[7px] text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111] shadow-[0_0.5px_1px_rgba(0,0,0,0.06)]">
+                          <div
+                            className="text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111]"
+                            style={{
+                              borderStyle: "solid",
+                              borderWidth: "0px",
+                              borderColor: "transparent",
+                              borderImageSource: "url('/assets/kakao_bubble_me_notail.png')",
+                              borderImageSlice: "88 80 84 80 fill",
+                              borderImageWidth: "20px 18.5px 19.5px 18.5px",
+                              borderImageRepeat: "stretch",
+                              padding: "9px 14px 11px 14px",
+                            }}
+                          >
                             {msg.text}
                           </div>
                         </div>
                       ) : (
-                        /* KakaoTalk Yellow Speech Bubble (#FEE500) */
+                        /* KakaoTalk Yellow Speech Bubble (Uploaded Image 9-Slice) */
                         <div
-                          className={`relative max-w-[244px] break-words rounded-[14px] bg-[#FEE500] px-[11px] py-[7px] text-[#111111] transition-shadow ${
+                          className={`relative -my-[2px] max-w-[244px] break-words text-[#111111] transition-all ${
                             showAdminUi
                               ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
                                   isSelected ? "ring-2 ring-[#007AFF]" : ""
@@ -698,8 +837,25 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                               : ""
                           }`}
                           style={{
-                            filter:
-                              "drop-shadow(0 0.5px 0.8px rgba(0, 0, 0, 0.05))",
+                            borderStyle: "solid",
+                            borderWidth: "0px",
+                            borderColor: "transparent",
+                            borderImageSource: `url('${
+                              isFirstInGroup
+                                ? "/assets/kakao_bubble_me.png"
+                                : "/assets/kakao_bubble_me_notail.png"
+                            }')`,
+                            borderImageSlice: isFirstInGroup
+                              ? "88 112 84 80 fill"
+                              : "88 80 84 80 fill",
+                            borderImageWidth: isFirstInGroup
+                              ? "20px 26px 19.5px 18.5px"
+                              : "20px 18.5px 19.5px 18.5px",
+                            borderImageRepeat: "stretch",
+                            padding: isFirstInGroup
+                              ? "9px 21px 11px 14px"
+                              : "9px 14px 11px 14px",
+                            marginRight: isFirstInGroup ? undefined : "7px",
                           }}
                         >
                           <div className="relative z-10">
@@ -733,29 +889,6 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                               </div>
                             )}
                           </div>
-
-                          {/* Exact top-right hook tail on first bubble in group */}
-                          {isFirstInGroup && (
-                            <svg
-                              width="14"
-                              height="14"
-                              viewBox="0 0 14 14"
-                              fill="none"
-                              xmlns="http://www.w3.org/2000/svg"
-                              style={{
-                                position: "absolute",
-                                top: 0,
-                                right: -6,
-                                pointerEvents: "none",
-                              }}
-                              aria-hidden="true"
-                            >
-                              <path
-                                d="M0 0H14C10.5 1.2 8.5 4.2 8.5 9V14H0V0Z"
-                                fill="#FEE500"
-                              />
-                            </svg>
-                          )}
                         </div>
                       )}
                     </div>
@@ -847,14 +980,26 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                                   className="block max-h-[240px] w-full min-w-[160px] object-cover"
                                 />
                               </div>
-                              <div className="rounded-[14px] bg-[#FFFFFF] px-[11px] py-[7px] text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111] shadow-[0_0.5px_1px_rgba(0,0,0,0.06)]">
+                              <div
+                                className="text-[14.5px] leading-[1.36] tracking-[-0.01em] whitespace-pre-wrap text-[#111111]"
+                                style={{
+                                  borderStyle: "solid",
+                                  borderWidth: "0px",
+                                  borderColor: "transparent",
+                                  borderImageSource: "url('/assets/kakao_bubble_other_notail.png')",
+                                  borderImageSlice: "112 105 109 105 fill",
+                                  borderImageWidth: "20px 19px 19.5px 19px",
+                                  borderImageRepeat: "stretch",
+                                  padding: "9.5px 14.5px 11px 14.5px",
+                                }}
+                              >
                                 {msg.text}
                               </div>
                             </div>
                           ) : (
-                            /* Pure White Speech Bubble (#FFFFFF) */
+                            /* KakaoTalk White Speech Bubble (Uploaded Image 9-Slice) */
                             <div
-                              className={`relative max-w-[234px] break-words rounded-[14px] bg-[#FFFFFF] px-[11px] py-[7px] text-[#111111] transition-shadow ${
+                              className={`relative -my-[2px] max-w-[234px] break-words text-[#111111] transition-all ${
                                 showAdminUi
                                   ? `cursor-pointer hover:ring-2 hover:ring-[#007AFF]/50 ${
                                       isSelected ? "ring-2 ring-[#007AFF]" : ""
@@ -862,8 +1007,25 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                                   : ""
                               }`}
                               style={{
-                                filter:
-                                  "drop-shadow(0 0.5px 0.8px rgba(0, 0, 0, 0.05))",
+                                borderStyle: "solid",
+                                borderWidth: "0px",
+                                borderColor: "transparent",
+                                borderImageSource: `url('${
+                                  isFirstInGroup
+                                    ? "/assets/kakao_bubble_other.png"
+                                    : "/assets/kakao_bubble_other_notail.png"
+                                }')`,
+                                borderImageSlice: isFirstInGroup
+                                  ? "112 105 109 137 fill"
+                                  : "112 105 109 105 fill",
+                                borderImageWidth: isFirstInGroup
+                                  ? "20px 19px 19.5px 24.5px"
+                                  : "20px 19px 19.5px 19px",
+                                borderImageRepeat: "stretch",
+                                padding: isFirstInGroup
+                                  ? "9.5px 14.5px 11px 20.5px"
+                                  : "9.5px 14.5px 11px 14.5px",
+                                marginLeft: isFirstInGroup ? undefined : "6px",
                               }}
                             >
                               <div className="relative z-10">
@@ -897,42 +1059,25 @@ export const KakaoTalkScreen: React.FC<KakaoTalkScreenProps> = ({
                                   </div>
                                 )}
                               </div>
-
-                              {/* Exact top-left hook tail on first bubble in group */}
-                              {isFirstInGroup && (
-                                <svg
-                                  width="14"
-                                  height="14"
-                                  viewBox="0 0 14 14"
-                                  fill="none"
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  style={{
-                                    position: "absolute",
-                                    top: 0,
-                                    left: -6,
-                                    pointerEvents: "none",
-                                  }}
-                                  aria-hidden="true"
-                                >
-                                  <path
-                                    d="M14 0H0C3.5 1.2 5.5 4.2 5.5 9V14H14V0Z"
-                                    fill="#FFFFFF"
-                                  />
-                                </svg>
-                              )}
                             </div>
                           )}
 
-                          {/* Outside Right Metadata: Yellow '1' on top, 24h Time on bottom */}
+                          {/* Outside Right Metadata: Yellow '1' on top, Time on bottom */}
                           {(isUnread || !hideTimeSameMinute) && (
                             <div className="mb-[1px] flex shrink-0 flex-col items-start justify-end leading-none">
                               {isUnread && (
-                                <span className="text-[11px] leading-[1.15] font-bold text-[#FEE500]">
+                                <span
+                                  className="leading-[1.15] font-bold text-[#FEE500]"
+                                  style={{ fontSize: `${Math.max(9, timeFontSize)}px` }}
+                                >
                                   1
                                 </span>
                               )}
                               {!hideTimeSameMinute && (
-                                <span className="mt-[1px] text-[10.5px] leading-[1.15] tracking-[-0.01em] whitespace-nowrap text-[#4B5B69] tabular-nums">
+                                <span
+                                  className="mt-[1px] leading-[1.15] tracking-[-0.01em] whitespace-nowrap text-[#4B5B69] tabular-nums"
+                                  style={{ fontSize: `${timeFontSize}px` }}
+                                >
                                   {formattedTime}
                                 </span>
                               )}

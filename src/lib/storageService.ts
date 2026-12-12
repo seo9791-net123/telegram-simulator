@@ -46,8 +46,17 @@ async function readFromIndexedDb(): Promise<SimulatorStatePayload | null> {
       req.onsuccess = () => {
         const val = req.result as Partial<SimulatorStatePayload> | undefined;
         if (val && val.config && Array.isArray(val.messages)) {
+          const sanitizedBg =
+            typeof val.config.customBackgroundUrl === "string" &&
+            val.config.customBackgroundUrl.startsWith("/public/assets/")
+              ? null
+              : val.config.customBackgroundUrl ?? null;
           resolve({
-            config: { ...DEFAULT_CONFIG, ...val.config },
+            config: {
+              ...DEFAULT_CONFIG,
+              ...val.config,
+              customBackgroundUrl: sanitizedBg,
+            },
             messages: val.messages,
             updatedAt:
               typeof val.updatedAt === "number" ? val.updatedAt : Date.now(),
@@ -116,8 +125,17 @@ export function loadLocalState(): SimulatorStatePayload | null {
     if (!parsed || !parsed.config || !Array.isArray(parsed.messages)) {
       return null;
     }
+    const sanitizedBg =
+      typeof parsed.config.customBackgroundUrl === "string" &&
+      parsed.config.customBackgroundUrl.startsWith("/public/assets/")
+        ? null
+        : parsed.config.customBackgroundUrl ?? null;
     return {
-      config: { ...DEFAULT_CONFIG, ...parsed.config },
+      config: {
+        ...DEFAULT_CONFIG,
+        ...parsed.config,
+        customBackgroundUrl: sanitizedBg,
+      },
       messages: parsed.messages,
       updatedAt:
         typeof parsed.updatedAt === "number" ? parsed.updatedAt : Date.now(),

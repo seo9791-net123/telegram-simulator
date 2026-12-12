@@ -114,16 +114,28 @@ async function buildOpaqueBackgroundCanvas(
 
         const zoom = Math.max(50, Math.min(200, wpZoom || 100));
         const tileW = CANVAS_WIDTH * (zoom / 100);
-        const tileH = CANVAS_HEIGHT * ((zoom * 2) / 100);
+        const tileH = tileW * ((ih * 2) / iw);
 
         if (tileW > 0 && tileH > 0) {
-          const centerStartX = (CANVAS_WIDTH - tileW) / 2;
-          let startX = centerStartX;
-          while (startX > 0) startX -= tileW;
+          const centerX = (CANVAS_WIDTH - tileW) / 2;
+          let minCol = 0;
+          let maxCol = 0;
+          while (centerX + minCol * tileW > 0) minCol--;
+          while (centerX + (maxCol + 1) * tileW < CANVAS_WIDTH) maxCol++;
 
-          for (let x = startX; x < CANVAS_WIDTH; x += tileW) {
+          for (let col = minCol; col <= maxCol; col++) {
+            const x = centerX + col * tileW;
+            const flipX = Math.abs(col) % 2 === 1;
             for (let y = 0; y < CANVAS_HEIGHT; y += tileH) {
-              bCtx.drawImage(tileCanvas, x, y, tileW, tileH);
+              if (flipX) {
+                bCtx.save();
+                bCtx.translate(x + tileW, y);
+                bCtx.scale(-1, 1);
+                bCtx.drawImage(tileCanvas, 0, 0, tileW, tileH);
+                bCtx.restore();
+              } else {
+                bCtx.drawImage(tileCanvas, x, y, tileW, tileH);
+              }
             }
           }
         }

@@ -179,27 +179,40 @@ export const TelegramWallpaperSettings: React.FC<TelegramWallpaperSettingsProps>
         })}
       </div>
 
-      {/* Tiling Zoom Scale Slider (50% ~ 150%) */}
+      {/* Tiling Zoom Scale Slider (70% ~ 130%) */}
       <div className="pt-2">
         <div className="flex items-center justify-between text-[11.5px] font-medium text-slate-600">
-          <span>배경 패턴 크기 (타일 비율 확대/축소)</span>
-          <span className="tabular-nums font-semibold">{wallpaperZoom}%</span>
+          <span>배경 패턴 크기 (배율)</span>
+          <div className="flex items-center gap-1.5">
+            <span className="font-semibold tabular-nums text-slate-800">
+              {wallpaperZoom}%
+            </span>
+            {wallpaperZoom !== 100 && (
+              <button
+                type="button"
+                onClick={() => onChangeWallpaper({ wallpaperZoom: 100 })}
+                className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-100"
+              >
+                원본(100%)
+              </button>
+            )}
+          </div>
         </div>
         <input
           type="range"
-          min={50}
-          max={160}
-          step={5}
-          value={wallpaperZoom}
+          min={70}
+          max={130}
+          step={1}
+          value={Math.max(70, Math.min(130, wallpaperZoom))}
           onChange={(e) =>
             onChangeWallpaper({ wallpaperZoom: Number(e.target.value) })
           }
           className="mt-1.5 w-full accent-[#007AFF]"
         />
         <div className="mt-0.5 flex justify-between text-[10px] text-slate-400">
-          <span>50% (넓게)</span>
-          <span>100% (원본)</span>
-          <span>150% (확대)</span>
+          <span>70% (작게)</span>
+          <span>100% (원본 비율)</span>
+          <span>130% (크게)</span>
         </div>
       </div>
 
