@@ -9,7 +9,7 @@ const DB_NAME = "telecraft_simulator_db";
 const DB_VERSION = 1;
 const STORE_NAME = "simulator_state";
 const STATE_KEY = "default";
-const LOCAL_STORAGE_KEY = "telecraft_simulator_state_v1";
+const LOCAL_STORAGE_KEY = "telecraft_simulator_state_v2";
 
 export interface SimulatorStatePayload {
   config: ChatConfig;
